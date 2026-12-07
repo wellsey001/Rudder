@@ -67,9 +67,6 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     val loading: StateFlow<Boolean> = _loading
     private var refreshJob: Job? = null
 
-    init {
-        viewModelScope.launch { services.collect { refreshAll() } }
-    }
 
     private fun of(type: ServiceType) = services.value.filter { it.type == type }
     private fun arr() = services.value.filter { it.type.isArr }
@@ -352,5 +349,10 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             done(err)
             if (err == null) after()
         }
+    }
+
+    // Last, so everything above exists before the first refresh runs (it can run straight away).
+    init {
+        viewModelScope.launch { services.collect { refreshAll() } }
     }
 }
