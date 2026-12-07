@@ -133,7 +133,7 @@ object RequestAlerts {
         }
     }
 
-    /** Posts a request notification. Instant pushes and the 15-minute check share it, so each request appears once. */
+    /** Posts a request notification. Each request only ever notifies once. */
     suspend fun postRequest(ctx: Context, r: SeerrRequest, withActions: Boolean) {
         if (!canNotify(ctx)) return
         val p = prefs(ctx)

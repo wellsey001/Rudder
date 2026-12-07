@@ -32,7 +32,6 @@ Rudder is one app for Sonarr, Radarr and the rest of your stack, with a native f
 | **Add** | Search for any show or film. Pick quality, folder and what to monitor, and choose whether to start searching straight away. |
 | **Requests** | Seerr requests with poster, who asked and when. Approve or decline in one tap. Filter by Waiting, Approved or All. |
 | **Request notifications** | Rudder checks Seerr in the background about every 15 minutes and notifies you of new requests, with the poster and **Approve** / **Decline** buttons. |
-| **Instant notifications** | Optional, through [ntfy](https://ntfy.sh) (UnifiedPush). Install the ntfy app and point it at your ntfy server, then in Settings tap **Turn on instant notifications**, then **Connect**. Rudder sets up Seerr's webhook for you, and requests arrive within seconds with **Approve** / **Decline**. **Test** sends a test from Seerr. The 15-minute check stays on as a backup and never shows the same request twice. |
 | **qBittorrent** | Live speeds every 3 seconds, slow-mode toggle, and every torrent with progress, speed, ETA and ratio. Pause, resume or delete (optionally with files). Filter by Downloading, Seeding or Paused. |
 | **Calendar** | Upcoming episodes and releases for the next two weeks, marked Got it, Missing or Upcoming. |
 | **Downloads** | Sonarr and Radarr's queue (live every 5 seconds, with remove / blocklist) and qBittorrent, side by side. |
