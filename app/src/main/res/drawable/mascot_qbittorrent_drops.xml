@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the mascot designs; edit the source shapes, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="220" android:viewportHeight="220">
+    <group android:translateX="10" android:translateY="10">
+        <path android:pathData="M74,143C80,151 83,156 83,160C83,166 79,169 74,169C69,169 65,166 65,160C65,156 68,151 74,143Z" android:fillColor="#FFA6D0FF" android:strokeColor="#FF2F80ED" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M74,154V162M70.5,158.5L74,162L77.5,158.5" android:strokeColor="#FF1F4F8F" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M104,155C110,163 113,168 113,172C113,178 109,181 104,181C99,181 95,178 95,172C95,168 98,163 104,155Z" android:fillColor="#FFA6D0FF" android:strokeColor="#FF2F80ED" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M104,166V174M100.5,170.5L104,174L107.5,170.5" android:strokeColor="#FF1F4F8F" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M134,143C140,151 143,156 143,160C143,166 139,169 134,169C129,169 125,166 125,160C125,156 128,151 134,143Z" android:fillColor="#FFA6D0FF" android:strokeColor="#FF2F80ED" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M134,154V162M130.5,158.5L134,162L137.5,158.5" android:strokeColor="#FF1F4F8F" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

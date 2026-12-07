@@ -80,35 +80,31 @@ fun mascotName(t: ServiceType): String = when (t) {
 /** A mascot on a soft circle of its service's colour. */
 @Composable
 fun Mascot(t: ServiceType, size: Dp = 44.dp, wave: Int = 0, delayMs: Long = 0) {
-    // Each time [wave] goes up, the mascot hops and rocks side to side: a little hello.
-    val rock = remember { androidx.compose.animation.core.Animatable(0f) }
-    val hop = remember { androidx.compose.animation.core.Animatable(0f) }
+    // Each time [wave] goes up, the mascot plays its hello once: arm up, waves, back to rest.
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(wave) {
         if (wave == 0) return@LaunchedEffect
         kotlinx.coroutines.delay(delayMs)
-        kotlinx.coroutines.coroutineScope {
-            launch {
-                hop.animateTo(-1f, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                hop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f))
-            }
-            launch {
-                repeat(2) {
-                    rock.animateTo(16f, androidx.compose.animation.core.tween(130))
-                    rock.animateTo(-12f, androidx.compose.animation.core.tween(150))
-                }
-                rock.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 400f))
-            }
-        }
+        progress.snapTo(0f)
+        progress.animateTo(1f, androidx.compose.animation.core.tween(3600, easing = androidx.compose.animation.core.LinearEasing))
+        progress.snapTo(0f)
     }
-    Box(Modifier.size(size).clip(CircleShape).background(Color(t.colour).copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-        Image(
-            painterResource(mascotRes(t)), mascotName(t),
-            Modifier.size(size * 0.92f).graphicsLayer {
-                rotationZ = rock.value
-                translationY = hop.value * size.toPx() * 0.12f
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.85f)
-            }
-        )
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).clip(CircleShape).background(Color(t.colour).copy(alpha = 0.16f)))
+        com.wellsey.rudder.ui.components.RigView(rigOf(t), size * 1.0f, progress.value)
+    }
+}
+
+fun rigOf(t: ServiceType): com.wellsey.rudder.ui.components.Rig = with(com.wellsey.rudder.ui.components.MascotRigs) {
+    when (t) {
+        ServiceType.SONARR -> sonarr
+        ServiceType.RADARR -> radarr
+        ServiceType.SEERR -> seerr
+        ServiceType.QBITTORRENT -> qbittorrent
+        ServiceType.PROWLARR -> prowlarr
+        ServiceType.JELLYFIN -> jellyfin
+        ServiceType.JELLYSTAT -> jellystat
+        ServiceType.UNRAID -> unraid
     }
 }
 

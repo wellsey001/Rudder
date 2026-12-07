@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the mascot designs; edit the source shapes, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="220" android:viewportHeight="220">
+    <group android:translateX="10" android:translateY="10">
+        <path android:pathData="M78.41,98a5.59,6.5 0 1,0 11.18,0a5.59,6.5 0 1,0 -11.18,0Z" android:fillColor="#FF1A1D29" />
+        <path android:pathData="M83.74,95.53a2.21,2.21 0 1,0 4.42,0a2.21,2.21 0 1,0 -4.42,0Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M81.14,100.28a0.91,0.91 0 1,0 1.82,0a0.91,0.91 0 1,0 -1.82,0Z" android:fillColor="#CCFFFFFF" />
+        <path android:pathData="M110.41,98a5.59,6.5 0 1,0 11.18,0a5.59,6.5 0 1,0 -11.18,0Z" android:fillColor="#FF1A1D29" />
+        <path android:pathData="M115.74,95.53a2.21,2.21 0 1,0 4.42,0a2.21,2.21 0 1,0 -4.42,0Z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M113.14,100.28a0.91,0.91 0 1,0 1.82,0a0.91,0.91 0 1,0 -1.82,0Z" android:fillColor="#CCFFFFFF" />
+    </group>
+</vector>
