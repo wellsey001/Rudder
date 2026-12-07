@@ -1,0 +1,271 @@
+package com.wellsey.rudder.ui.screens
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wellsey.rudder.R
+import com.wellsey.rudder.data.Kind
+import com.wellsey.rudder.data.ServiceConfig
+import com.wellsey.rudder.data.ServiceType
+import com.wellsey.rudder.ui.RudderViewModel
+import com.wellsey.rudder.ui.components.Palette
+import com.wellsey.rudder.ui.components.glass
+import com.wellsey.rudder.util.Fmt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.time.Instant
+
+/** Each service's mascot. */
+fun mascotRes(t: ServiceType): Int = when (t) {
+    ServiceType.SONARR -> R.drawable.mascot_sonarr
+    ServiceType.RADARR -> R.drawable.mascot_radarr
+    ServiceType.SEERR -> R.drawable.mascot_seerr
+    ServiceType.QBITTORRENT -> R.drawable.mascot_qbittorrent
+    ServiceType.PROWLARR -> R.drawable.mascot_prowlarr
+    ServiceType.JELLYFIN -> R.drawable.mascot_jellyfin
+    ServiceType.JELLYSTAT -> R.drawable.mascot_jellystat
+    ServiceType.UNRAID -> R.drawable.mascot_unraid
+}
+
+fun mascotName(t: ServiceType): String = when (t) {
+    ServiceType.SONARR -> "Telly"
+    ServiceType.RADARR -> "Reelie"
+    ServiceType.SEERR -> "Twinkle"
+    ServiceType.QBITTORRENT -> "Nimbus"
+    ServiceType.PROWLARR -> "Scout"
+    ServiceType.JELLYFIN -> "Jelly"
+    ServiceType.JELLYSTAT -> "Hoot"
+    ServiceType.UNRAID -> "Rackley"
+}
+
+/** A mascot on a soft circle of its service's colour. */
+@Composable
+fun Mascot(t: ServiceType, size: Dp = 44.dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(Color(t.colour).copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+        Image(painterResource(mascotRes(t)), mascotName(t), Modifier.size(size * 0.92f))
+    }
+}
+
+/** Which services get a card on Home, and in what order. */
+object HomeCards {
+    private var prefs: SharedPreferences? = null
+    private val _hidden = MutableStateFlow<Set<String>>(emptySet())
+    val hidden: StateFlow<Set<String>> = _hidden
+    private val _order = MutableStateFlow<List<String>>(emptyList())
+    val order: StateFlow<List<String>> = _order
+
+    fun init(ctx: Context) {
+        if (prefs != null) return
+        val p = ctx.getSharedPreferences("look", Context.MODE_PRIVATE)
+        prefs = p
+        _hidden.value = p.getStringSet("home_hidden", emptySet())!!.toSet()
+        _order.value = p.getString("home_order", "")!!.split(",").filter { it.isNotBlank() }
+    }
+
+    fun reload(ctx: Context) {
+        prefs = null
+        init(ctx)
+    }
+
+    /** The services in your chosen order; new ones go at the end. */
+    fun sorted(services: List<ServiceConfig>, order: List<String>): List<ServiceConfig> =
+        services.sortedBy { s -> order.indexOf(s.id).let { if (it < 0) Int.MAX_VALUE else it } }
+
+    fun setShown(id: String, on: Boolean) {
+        _hidden.value = if (on) _hidden.value - id else _hidden.value + id
+        prefs?.edit()?.putStringSet("home_hidden", _hidden.value)?.apply()
+    }
+
+    fun move(services: List<ServiceConfig>, id: String, by: Int) {
+        val l = sorted(services, _order.value).map { it.id }.toMutableList()
+        val i = l.indexOf(id)
+        val j = i + by
+        if (i < 0 || j < 0 || j >= l.size) return
+        l.removeAt(i)
+        l.add(j, id)
+        _order.value = l
+        prefs?.edit()?.putString("home_order", l.joinToString(","))?.apply()
+    }
+}
+
+private data class Card(val big: String, val label: String, val line: String, val bad: Boolean = false, val warn: Boolean = false)
+
+/** The useful bit about each service, worked out from what Rudder already has. */
+@Composable
+private fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
+    val status by vm.status.collectAsState()
+    val library by vm.library.collectAsState()
+    val calendar by vm.calendar.collectAsState()
+    val requests by vm.requests.collectAsState()
+    val torrents by vm.torrents.collectAsState()
+    val transfer by vm.transfer.collectAsState()
+    val indexers by vm.indexers.collectAsState()
+    val jellyfin by vm.jellyfin.collectAsState()
+    val jelly by vm.jelly.collectAsState()
+    val unraid by vm.unraid.collectAsState()
+
+    val st = status[s.id] ?: return Card("…", "", "Checking…")
+    if (!st.online) return Card("—", "", st.error ?: "Can't reach it", bad = true)
+    fun next(kind: Kind): String? = calendar.firstOrNull { it.kind == kind && it.serviceId == s.id && it.date.isAfter(Instant.now()) }?.let {
+        val d = Fmt.day(Fmt.localDate(it.date))
+        if (kind == Kind.TV) "Next: ${it.title} · $d ${Fmt.time(it.date)}" else "Next: ${it.title} · $d"
+    }
+    return when (s.type) {
+        ServiceType.SONARR -> {
+            val shows = library.filter { it.serviceId == s.id }
+            val missing = shows.filter { it.monitored }.sumOf { it.missing }
+            Card("${shows.size}", "shows", next(Kind.TV) ?: if (missing > 0) "$missing episodes missing" else "All caught up", warn = missing > 0 && next(Kind.TV) == null)
+        }
+        ServiceType.RADARR -> {
+            val films = library.filter { it.serviceId == s.id }
+            val missing = films.count { it.monitored && !it.complete }
+            Card("${films.size}", "films", next(Kind.MOVIE) ?: if (missing > 0) "$missing missing" else "All caught up", warn = missing > 0 && next(Kind.MOVIE) == null)
+        }
+        ServiceType.SEERR -> {
+            val mine = requests.filter { it.serviceId == s.id }
+            val pending = mine.count { it.pending }
+            Card("$pending", "waiting", mine.firstOrNull()?.let { "Latest: ${it.title} from ${it.requestedBy}" } ?: "No requests yet", warn = pending > 0)
+        }
+        ServiceType.QBITTORRENT -> {
+            val t = transfer
+            val active = torrents.count { it.serviceId == s.id && it.group == "Downloading" }
+            Card(t?.let { Fmt.speed(it.dlSpeed) } ?: "0 KB/s", "down", "$active downloading" + (t?.let { " · ↑ ${Fmt.speed(it.upSpeed)}" + if (it.altSpeed) " · slow mode" else "" } ?: ""))
+        }
+        ServiceType.PROWLARR -> {
+            val list = indexers
+            if (list == null) Card("✓", "", "Indexer health and search") else {
+                val on = list.count { it.enabled }
+                val failing = list.count { it.enabled && it.failing }
+                Card("$on", "on", if (failing > 0) "$failing ${if (failing == 1) "has" else "have"} a problem" else "All working", warn = failing > 0)
+            }
+        }
+        ServiceType.JELLYFIN -> {
+            val o = jellyfin
+            val playing = o?.sessions?.count { it.playing != null } ?: 0
+            Card("$playing", "watching", o?.latest?.firstOrNull()?.let { "New: ${it.series ?: it.name}" } ?: "Nothing new yet")
+        }
+        ServiceType.JELLYSTAT -> {
+            val j = jelly
+            Card("${j?.watching?.size ?: 0}", "watching", j?.topShows?.firstOrNull()?.let { "Top show: ${it.name}" } ?: j?.topFilms?.firstOrNull()?.let { "Top film: ${it.name}" } ?: "Watch stats")
+        }
+        ServiceType.UNRAID -> {
+            val u = unraid
+            if (u == null) Card("…", "", "Loading…") else {
+                val pct = if (u.capTotalKb > 0) (u.capUsedKb * 100 / u.capTotalKb).toInt() else 0
+                val running = u.containers.count { it.running }
+                val sick = u.disks.count { !it.healthy }
+                Card(
+                    "$pct%", "full",
+                    if (sick > 0) "$sick ${if (sick == 1) "disk needs" else "disks need"} a look" else "$running of ${u.containers.size} containers running" + if (!u.started) " · array stopped" else "",
+                    warn = sick > 0 || !u.started
+                )
+            }
+        }
+    }
+}
+
+/** "Your services" on Home: a card for each, with the one thing worth knowing. */
+@Composable
+fun HomeServiceCards(vm: RudderViewModel, nav: Nav, editing: Boolean, onDoneEditing: () -> Unit) {
+    val services by vm.services.collectAsState()
+    val hidden by HomeCards.hidden.collectAsState()
+    val order by HomeCards.order.collectAsState()
+    val shown = HomeCards.sorted(services, order).filter { it.id !in hidden }
+
+    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (shown.isEmpty()) Text("All your service cards are hidden. Tap Edit to bring some back.", color = Palette.Dim, fontSize = 14.sp)
+        shown.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { s ->
+                    val c = cardFor(vm, s)
+                    Column(Modifier.weight(1f).glass().clickable { nav.tab(destination(s.type)) }.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Mascot(s.type, 40.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(s.name, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Bottom) {
+                            Text(c.big, color = if (c.bad) Palette.Red else Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                            if (c.label.isNotBlank()) Text(" ${c.label}", color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 3.dp))
+                        }
+                        Text(
+                            c.line, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            color = when {
+                                c.bad -> Palette.Red
+                                c.warn -> Palette.Amber
+                                else -> Palette.Dim
+                            }
+                        )
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+
+    if (editing) {
+        val all = HomeCards.sorted(services, order)
+        AlertDialog(
+            onDismissRequest = onDoneEditing,
+            title = { Text("Cards on Home") },
+            text = {
+                Column {
+                    Text("Choose which services get a card, and their order.", fontSize = 14.sp, color = Palette.Dim, modifier = Modifier.padding(bottom = 8.dp))
+                    all.forEachIndexed { i, s ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Mascot(s.type, 34.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(s.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { HomeCards.move(services, s.id, -1) }, enabled = i > 0, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.KeyboardArrowUp, "Move up", tint = if (i > 0) Palette.Dim else Palette.Faint.copy(alpha = 0.3f))
+                            }
+                            IconButton(onClick = { HomeCards.move(services, s.id, 1) }, enabled = i < all.size - 1, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.KeyboardArrowDown, "Move down", tint = if (i < all.size - 1) Palette.Dim else Palette.Faint.copy(alpha = 0.3f))
+                            }
+                            Switch(
+                                checked = s.id !in hidden, onCheckedChange = { HomeCards.setShown(s.id, it) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = Palette.Accent, checkedThumbColor = Palette.OnAccent, checkedBorderColor = Color.Transparent)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = onDoneEditing) { Text("Done") } }
+        )
+    }
+}

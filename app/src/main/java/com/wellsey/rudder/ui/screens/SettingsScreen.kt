@@ -584,6 +584,7 @@ private fun BackupCard() {
                 importPassword = ""
                 Looks.reload(ctx)
                 TabPrefs.reload(ctx)
+                HomeCards.reload(ctx)
                 AppLock.reload(ctx)
                 RequestAlerts.schedule(ctx)
                 toast("Restored $n ${if (n == 1) "service" else "services"} and your settings")

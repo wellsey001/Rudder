@@ -141,7 +141,7 @@ private fun Level.colour(): Color = when (this) {
 }
 
 /** Where tapping a service in the menu takes you. */
-private fun destination(t: ServiceType): Tab = when (t) {
+internal fun destination(t: ServiceType): Tab = when (t) {
     ServiceType.SONARR -> Tab.Shows
     ServiceType.RADARR -> Tab.Films
     ServiceType.SEERR -> Tab.Requests
@@ -174,7 +174,7 @@ fun ServicesDrawer(vm: RudderViewModel, onPick: (Tab) -> Unit, onOpen: (Route) -
             LazyColumn(Modifier.weight(1f)) {
                 items(services, key = { it.id }) { s ->
                     val line = lines.service(s)
-                    MenuRow(s.type.let { com.wellsey.rudder.ui.components.serviceIcon(it) }, Color(s.type.colour), s.name, line.text, line.level) {
+                    MenuRow(s.type, s.name, line.text, line.level) {
                         onPick(destination(s.type))
                     }
                 }
@@ -201,14 +201,12 @@ fun ServicesDrawer(vm: RudderViewModel, onPick: (Tab) -> Unit, onOpen: (Route) -
 }
 
 @Composable
-private fun MenuRow(icon: ImageVector, tint: Color, title: String, subtitle: String, level: Level, onClick: () -> Unit) {
+private fun MenuRow(type: ServiceType, title: String, subtitle: String, level: Level, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
-        }
+        Mascot(type, 46.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)

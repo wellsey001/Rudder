@@ -81,6 +81,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
     val update by vm.update.collectAsState()
     var filter by rememberSaveable { mutableStateOf(HomeFilter.All) }
     var addMenu by remember { mutableStateOf(false) }
+    var editCards by remember { mutableStateOf(false) }
 
     val hasTv = services.any { it.type == ServiceType.SONARR }
     val hasFilms = services.any { it.type == ServiceType.RADARR }
@@ -184,6 +185,14 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                         }
                     }
                 }
+
+                item {
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Your services", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("Edit", color = Palette.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { editCards = true })
+                    }
+                }
+                item { HomeServiceCards(vm, nav, editCards) { editCards = false } }
 
                 item { Heading("Downloading now") { nav.tab(Tab.Downloads) } }
                 if (downloading.isEmpty()) {
