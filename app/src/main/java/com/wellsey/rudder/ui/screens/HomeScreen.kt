@@ -92,7 +92,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
     fun wanted(k: Kind) = filter == HomeFilter.All || (filter == HomeFilter.Shows) == (k == Kind.TV)
     val pending = requests.filter { it.pending }
     val watching = jelly?.watching.orEmpty()
-    val downloading = queue.filter { wanted(it.kind) }
+    val downloading = queue
     val week = remember(calendar, filter) {
         val from = Instant.now().minusSeconds(3 * 3600)
         val to = Instant.now().plusSeconds(7 * 86_400)
@@ -114,21 +114,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                         ) { Icon(Icons.Rounded.Menu, "Your services", tint = Palette.Text) }
                         Spacer(Modifier.width(10.dp))
                         Text(if (evening) "Tonight" else "Today", color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                        if (hasTv && hasFilms) {
-                            Row(Modifier.glass(RoundedCornerShape(14.dp)).padding(4.dp)) {
-                                HomeFilter.entries.forEach { f ->
-                                    val on = filter == f
-                                    Text(
-                                        f.label, color = if (on) Palette.OnAccent else Palette.Dim, fontSize = 13.sp,
-                                        fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                                        modifier = Modifier.press { filter = f }.clip(RoundedCornerShape(10.dp)).background(if (on) Palette.Accent else Color.Transparent)
-                                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            IconButton(onClick = { nav.open(Route.Settings) }) { Icon(Icons.Rounded.Settings, "Settings", tint = Palette.Dim) }
-                        }
+                        IconButton(onClick = { nav.open(Route.Settings) }) { Icon(Icons.Rounded.Settings, "Settings", tint = Palette.Dim) }
                     }
                 }
 
@@ -241,6 +227,21 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                     }
                 }
 
+                if (hasTv && hasFilms) {
+                    item {
+                            Row(Modifier.padding(start = 20.dp, top = 22.dp).glass(RoundedCornerShape(14.dp)).padding(4.dp)) {
+                                HomeFilter.entries.forEach { f ->
+                                    val on = filter == f
+                                    Text(
+                                        f.label, color = if (on) Palette.OnAccent else Palette.Dim, fontSize = 13.sp,
+                                        fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                                        modifier = Modifier.press { filter = f }.clip(RoundedCornerShape(10.dp)).background(if (on) Palette.Accent else Color.Transparent)
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                    }
+                }
                 item { Heading("This week") { nav.tab(Tab.Calendar) } }
                 if (week.isEmpty()) {
                     item { Text("Nothing coming out in the next seven days.", color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp)) }
