@@ -310,10 +310,16 @@ private fun Welcome(nav: Nav) {
         Modifier.padding(20.dp).fillMaxWidth().glass().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Let's get you set up", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(com.wellsey.rudder.R.drawable.mascot_rudder), "Cap'n Rudd, the Rudder otter",
+            Modifier.size(150.dp)
+        )
+        Text("Ahoy! I'm Cap'n Rudd.", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
+        Text("Let's get your crew aboard.", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))
         Text(
             "Add Sonarr, Radarr, Seerr, qBittorrent, Jellyfin or Prowlarr to see your shows, films, requests and downloads. Already set up on another phone? Restore a backup in Settings.",
-            color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
+            color = Palette.Dim, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
         )
         Row(
             Modifier.clip(RoundedCornerShape(50)).background(Palette.Accent)
