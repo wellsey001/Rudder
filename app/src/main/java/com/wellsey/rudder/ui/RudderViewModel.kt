@@ -16,7 +16,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 data class ServiceStatus(val online: Boolean, val version: String = "", val error: String? = null)
@@ -38,7 +37,7 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            services.distinctUntilChanged().collect { refreshAll() }
+            services.collect { refreshAll() }
         }
     }
 
