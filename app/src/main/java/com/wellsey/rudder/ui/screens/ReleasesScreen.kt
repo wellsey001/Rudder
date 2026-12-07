@@ -110,7 +110,7 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
                             modifier = Modifier.press { showRejected = !showRejected }.padding(top = 4.dp, bottom = 10.dp)
                         )
                     } else Box(Modifier.padding(bottom = 10.dp))
-                    if (all.isEmpty()) Hint("Nothing found. Your indexers may not have this yet.")
+                    if (all.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.PROWLARR, "Nothing on the horizon", "Your indexers may not have this yet. Try again later.")
                 }
             }
             items(shown, key = { it.guid + it.indexerId }) { rel ->

@@ -75,14 +75,17 @@ class QbitClient(private val s: ServiceConfig) {
         }
     }
 
-    private suspend fun send(method: String, path: String, form: String? = null): String {
+    private suspend fun send(method: String, path: String, form: String? = null): String =
+        sendRaw(method, path, form?.toByteArray(), "application/x-www-form-urlencoded")
+
+    private suspend fun sendRaw(method: String, path: String, body: ByteArray?, contentType: String): String {
         val base = Reach.base(s)
         return withContext(Dispatchers.IO) {
             fun attempt(): Http.Resp {
                 val h = mutableMapOf("Referer" to base, "Origin" to base)
                 h.putAll(s.authHeaders())
                 cookies[s.id]?.let { h["Cookie"] = it }
-                return Http.call(method, base + path, h, form, "application/x-www-form-urlencoded")
+                return Http.callBytes(method, base + path, h, body, contentType, timeoutMs = 30_000)
             }
             var r = try {
                 attempt()
@@ -135,6 +138,30 @@ class QbitClient(private val s: ServiceConfig) {
 
     suspend fun delete(hash: String, deleteFiles: Boolean) {
         send("POST", "/api/v2/torrents/delete", "hashes=$hash&deleteFiles=$deleteFiles")
+    }
+
+    /** Adds magnet links or torrent URLs, one per line. */
+    suspend fun addUrls(urls: String) = add(listOf("urls" to urls.toByteArray()), null)
+
+    /** Adds a .torrent file. */
+    suspend fun addFile(name: String, bytes: ByteArray) = add(emptyList(), name to bytes)
+
+    private suspend fun add(fields: List<Pair<String, ByteArray>>, file: Pair<String, ByteArray>?) {
+        val boundary = "----Rudder" + System.nanoTime()
+        val out = java.io.ByteArrayOutputStream()
+        fun w(t: String) = out.write(t.toByteArray())
+        fields.forEach { (k, v) ->
+            w("--$boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n"); out.write(v); w("\r\n")
+        }
+        file?.let { (name, bytes) ->
+            val safe = name.replace("\"", "")
+            w("--$boundary\r\nContent-Disposition: form-data; name=\"torrents\"; filename=\"$safe\"\r\nContent-Type: application/x-bittorrent\r\n\r\n")
+            out.write(bytes); w("\r\n")
+        }
+        w("--$boundary--\r\n")
+        val r = sendRaw("POST", "/api/v2/torrents/add", out.toByteArray(), "multipart/form-data; boundary=$boundary")
+        // qBittorrent answers "Fails." (200) when it couldn't read the torrent.
+        if (r.trim().startsWith("Fail", ignoreCase = true)) throw HttpError(415, "qBittorrent couldn't add that torrent")
     }
 
     suspend fun toggleAltSpeed() {

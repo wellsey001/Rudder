@@ -67,7 +67,32 @@ data class QueueItem(
     val client: String,
     /** The show or film it belongs to, for its poster. */
     val mediaId: Int = 0,
-)
+    val downloadId: String = "",
+) {
+    /** Downloaded, but Sonarr or Radarr couldn't import it on its own. */
+    val stuck: Boolean
+        get() = status in setOf("importPending", "importBlocked", "importFailed", "failedPending") ||
+            (problem != null && sizeLeft <= 0L && size > 0L)
+}
+
+/** A file Sonarr or Radarr found in a stuck download, and what it thinks it is. */
+data class ImportFile(
+    val path: String,
+    val name: String,
+    val mediaId: Int,
+    val mediaTitle: String?,
+    val episodeIds: List<Int>,
+    val episodes: String,
+    val quality: JSONObject?,
+    val languages: JSONArray?,
+    val releaseGroup: String,
+    val rejections: List<String>,
+    val downloadId: String,
+    val tv: Boolean,
+) {
+    /** It knows which show/episodes or film this is, so it can be imported. */
+    val matched: Boolean get() = mediaId > 0 && (!tv || episodeIds.isNotEmpty())
+}
 
 data class Episode(
     val id: Int,
@@ -231,6 +256,7 @@ class ArrClient(private val s: ServiceConfig) {
                 o.optString("trackedDownloadState").ifBlank { o.optString("status") },
                 problem, o.optString("downloadClient"),
                 if (tv) o.optInt("seriesId") else o.optInt("movieId"),
+                o.optString("downloadId"),
             )
         }
     }
@@ -252,6 +278,46 @@ class ArrClient(private val s: ServiceConfig) {
                 }
             }
             .distinct()
+    }
+
+    // ---- Fixing stuck downloads ----
+
+    suspend fun importCandidates(downloadId: String): List<ImportFile> {
+        val a = JSONArray(call("GET", "/api/v3/manualimport?downloadId=$downloadId&filterExistingFiles=false", timeoutMs = 60_000))
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+            val eps = o.optJSONArray("episodes")
+            val epList = if (eps == null) emptyList() else (0 until eps.length()).map { eps.getJSONObject(it) }
+            val media = o.optJSONObject(if (tv) "series" else "movie")
+            val rej = o.optJSONArray("rejections")
+            ImportFile(
+                path = o.optString("path"),
+                name = o.optString("name").ifBlank { o.optString("relativePath") },
+                mediaId = media?.optInt("id") ?: 0,
+                mediaTitle = media?.optString("title"),
+                episodeIds = epList.map { it.optInt("id") },
+                episodes = epList.joinToString(", ") { "S%02dE%02d".format(it.optInt("seasonNumber"), it.optInt("episodeNumber")) },
+                quality = o.optJSONObject("quality"),
+                languages = o.optJSONArray("languages"),
+                releaseGroup = o.optString("releaseGroup"),
+                rejections = rej?.let { r -> (0 until r.length()).map { i -> r.optJSONObject(i)?.optString("reason") ?: r.optString(i) }.filter { it.isNotBlank() } } ?: emptyList(),
+                downloadId = o.optString("downloadId").ifBlank { downloadId },
+                tv = tv,
+            )
+        }
+    }
+
+    /** Imports the matched files (moving them, like Sonarr and Radarr normally do). */
+    suspend fun manualImport(files: List<ImportFile>) {
+        val list = JSONArray()
+        files.filter { it.matched }.forEach { f ->
+            val o = JSONObject().put("path", f.path).put("downloadId", f.downloadId).put("releaseGroup", f.releaseGroup)
+            if (tv) o.put("seriesId", f.mediaId).put("episodeIds", JSONArray(f.episodeIds)) else o.put("movieId", f.mediaId)
+            f.quality?.let { o.put("quality", it) }
+            f.languages?.let { o.put("languages", it) }
+            list.put(o)
+        }
+        if (list.length() == 0) throw HttpError(422, "Nothing in there is matched to a ${if (tv) "show" else "film"} yet")
+        call("POST", "/api/v3/command", JSONObject().put("name", "ManualImport").put("importMode", "auto").put("files", list).toString())
     }
 
     // ---- Episodes (Sonarr) ----

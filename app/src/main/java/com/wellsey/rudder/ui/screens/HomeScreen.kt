@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -114,6 +115,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                         ) { Icon(Icons.Rounded.Menu, "Your services", tint = Palette.Text) }
                         Spacer(Modifier.width(10.dp))
                         Text(if (evening) "Tonight" else "Today", color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { nav.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Search everything", tint = Palette.Text) }
                         IconButton(onClick = { nav.open(Route.Settings) }) { Icon(Icons.Rounded.Settings, "Settings", tint = Palette.Dim) }
                     }
                 }
@@ -138,6 +140,25 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                                 color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f)
                             )
                             Text("Review", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                    }
+                }
+
+                val stuck = queue.count { it.stuck }
+                if (stuck > 0) {
+                    item {
+                        Row(
+                            Modifier.press { nav.tab(Tab.Downloads) }.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Mascot(ServiceType.SONARR, 34.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "$stuck ${if (stuck == 1) "download needs" else "downloads need"} a hand",
+                                color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f)
+                            )
+                            Text("Fix", color = Palette.Amber, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
                     }
                 }

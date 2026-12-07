@@ -111,7 +111,7 @@ fun IndexersScreen(vm: RudderViewModel) {
                 indexers?.let { "${it.count { i -> i.enabled }} on" + if (failing > 0) " · $failing having problems" else " · all working" }
             )
             if (!has) {
-                Hint("Add Prowlarr in Settings to check your indexers and search all of them at once.")
+                MascotEmpty(com.wellsey.rudder.data.ServiceType.PROWLARR, "Scout's waiting for a map", "Add Prowlarr in Settings to check your indexers and search all of them at once.")
                 return@item
             }
             SearchField(

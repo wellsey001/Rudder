@@ -195,6 +195,38 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                     torrent = it
                     DownloadAlerts.setTorrent(ctx, it)
                 }
+                val hasUnraid = services.any { it.type == ServiceType.UNRAID }
+                val hasJellyfin = services.any { it.type == ServiceType.JELLYFIN }
+                var problems by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.problemsEnabled(ctx)) }
+                var stuck by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.stuckEnabled(ctx)) }
+                var watching by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.watchingEnabled(ctx)) }
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    "Downloads that need a hand",
+                    if (hasArr) "When something has downloaded but Sonarr or Radarr can't import it" else "Add Sonarr or Radarr to use this",
+                    stuck && hasArr, hasArr
+                ) {
+                    stuck = it
+                    com.wellsey.rudder.notify.ServerAlerts.setStuck(ctx, it)
+                }
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    "Server problems",
+                    if (hasUnraid) "Disks over ${com.wellsey.rudder.notify.ServerAlerts.HOT_DISK}°C, failing or erroring disks, a stopped array, parity errors" else "Add Unraid to use this",
+                    problems && hasUnraid, hasUnraid
+                ) {
+                    problems = it
+                    com.wellsey.rudder.notify.ServerAlerts.setProblems(ctx, it)
+                }
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    "Someone starts watching",
+                    if (hasJellyfin) "When someone starts something on Jellyfin (checked every 15 minutes, so it can be a little late)" else "Add Jellyfin to use this",
+                    watching && hasJellyfin, hasJellyfin
+                ) {
+                    watching = it
+                    com.wellsey.rudder.notify.ServerAlerts.setWatching(ctx, it)
+                }
             }
         }
 

@@ -121,6 +121,7 @@ object RequestAlerts {
         if (!canNotify(ctx)) return
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_rudder)
+            .setLargeIcon(MascotIcon.bitmap(ctx, com.wellsey.rudder.data.ServiceType.SEERR))
             .setColor(0xFFFF8A4C.toInt())
             .setContentTitle(title)
             .setContentText(text)
@@ -173,7 +174,7 @@ object RequestAlerts {
             .setContentTitle("${r.requestedBy} requested ${if (r.tv) "a show" else "a film"}" + if (withActions) "" else " (auto-approved)")
             .setContentText(what)
             .setStyle(NotificationCompat.BigTextStyle().bigText(listOf(what, r.overview.take(200)).filter { it.isNotBlank() }.joinToString("\n")))
-            .setLargeIcon(poster as Bitmap?)
+            .setLargeIcon((poster as Bitmap?) ?: MascotIcon.bitmap(ctx, com.wellsey.rudder.data.ServiceType.SEERR))
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
@@ -198,6 +199,7 @@ class RequestWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         val ctx = applicationContext
         if (RequestAlerts.enabled(ctx)) runCatching { RequestAlerts.check(ctx) }
         runCatching { DownloadAlerts.check(ctx) }
+        runCatching { ServerAlerts.check(ctx) }
         runCatching { com.wellsey.rudder.widget.WidgetData.refresh(ctx) }
         return Result.success()
     }

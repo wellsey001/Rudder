@@ -74,13 +74,15 @@ object DownloadAlerts {
         ) return
         val open = PendingIntent.getActivity(
             ctx, group.hashCode(),
-            Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, if (group == "ready") "Library" else "Downloads")
+            Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, if (group == "ready") "Shows" else "Downloads")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_rudder)
             .setColor(0xFFFF8A4C.toInt())
+            // Telly brings news of things ready to watch; Nimbus of finished torrents.
+            .setLargeIcon(MascotIcon.bitmap(ctx, if (group == "ready") ServiceType.SONARR else ServiceType.QBITTORRENT))
             .setAutoCancel(true)
             .setContentIntent(open)
         if (titles.size == 1) {

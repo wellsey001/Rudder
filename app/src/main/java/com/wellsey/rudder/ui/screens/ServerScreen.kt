@@ -109,7 +109,7 @@ fun ServerScreen(vm: RudderViewModel) {
                     Pill("Jellystat", showJelly) { showJelly = true }
                 }
             }
-            if (!hasUnraid && !hasJelly) Hint("Add Unraid or Jellystat in Settings to see your server and who's watching.")
+            if (!hasUnraid && !hasJelly) MascotEmpty(com.wellsey.rudder.data.ServiceType.UNRAID, "No server yet", "Add Unraid or Jellystat in Settings to see your server and who's watching.")
         }
         if (showJelly && hasJelly) jellyItems(jelly)
         else if (hasUnraid) unraidItems(vm, unraid, unraidError)

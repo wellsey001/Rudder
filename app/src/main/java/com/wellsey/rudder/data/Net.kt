@@ -23,6 +23,16 @@ object Http {
         body: String? = null,
         contentType: String = "application/json",
         timeoutMs: Int = 12_000,
+    ): Resp = callBytes(method, url, headers, body?.toByteArray(), contentType, timeoutMs)
+
+    /** Like [call], with a raw body (e.g. a file upload). */
+    fun callBytes(
+        method: String,
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        body: ByteArray? = null,
+        contentType: String = "application/json",
+        timeoutMs: Int = 12_000,
     ): Resp {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
@@ -34,7 +44,7 @@ object Http {
             if (body != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", contentType)
-                c.outputStream.use { it.write(body.toByteArray()) }
+                c.outputStream.use { it.write(body) }
             }
             val code = c.responseCode
             val stream = if (code in 200..299) c.inputStream else c.errorStream

@@ -16,9 +16,9 @@ import javax.crypto.spec.SecretKeySpec
  */
 object Backup {
     /** The settings files worth keeping. Widgets and caches rebuild themselves. */
-    private val FILES = listOf("services", "look", "request_alerts", "download_alerts", "lock")
+    private val FILES = listOf("services", "look", "request_alerts", "download_alerts", "server_alerts", "lock")
     /** Things that belong to this phone only. */
-    private val SKIP = setOf("asked_notifications", "seen", "notified", "since", "active")
+    private val SKIP = setOf("asked_notifications", "seen", "notified", "since", "active", "told")
 
     class WrongPassword : Exception("That password doesn't open this backup")
     class NeedsPassword : Exception("This backup is protected with a password")

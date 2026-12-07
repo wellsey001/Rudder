@@ -125,7 +125,7 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
             Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TFilter.entries.take(4).forEach { f -> Pill(f.label, filter == f) { filter = f } }
             }
-            if (shown.isEmpty()) Hint("Nothing here.")
+            if (shown.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.QBITTORRENT, "All quiet", "Nothing in this list right now.")
         }
         items(shown, key = { it.serviceId + it.hash }) { t ->
             Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).glass().padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 12.dp)) {

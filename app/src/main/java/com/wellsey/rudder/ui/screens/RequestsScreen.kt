@@ -105,14 +105,14 @@ private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
         item {
             ScreenTitle("Requests", if (pending > 0) "$pending waiting for you" else "All sorted")
             if (!hasSeerr) {
-                Hint("Add Seerr in Settings to see and approve requests here, and get a notification when someone asks for something.")
+                MascotEmpty(com.wellsey.rudder.data.ServiceType.SEERR, "No Seerr yet", "Add Seerr in Settings to see and approve requests here, and get a notification when someone asks for something.")
                 return@item
             }
             RequestsSwitch(false) { if (it) toDiscover() }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
                 ReqFilter.entries.forEach { f -> Pill(f.label, filter == f) { filter = f } }
             }
-            if (shown.isEmpty()) Hint(if (filter == ReqFilter.Pending) "No requests waiting. Nice." else "No requests yet.")
+            if (shown.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.SEERR, if (filter == ReqFilter.Pending) "No requests waiting" else "No requests yet", if (filter == ReqFilter.Pending) "Nice. Twinkle will let you know when someone asks." else "When someone asks for something, it shows up here.")
         }
         items(shown, key = { it.key }) { r ->
             Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).glass().padding(12.dp)) {

@@ -100,7 +100,7 @@ fun DiscoverPage(vm: RudderViewModel, nav: Nav, toRequests: () -> Unit) {
             ScreenTitle("Discover", "Find something and request it")
             RequestsSwitch(true) { if (!it) toRequests() }
             if (seerr == null) {
-                Hint("Add Seerr in Settings to browse and request from here.")
+                MascotEmpty(com.wellsey.rudder.data.ServiceType.SEERR, "No Seerr yet", "Add Seerr in Settings to browse and request from here.")
                 return@item
             }
             SearchField(query, { query = it }, "Search films and shows")

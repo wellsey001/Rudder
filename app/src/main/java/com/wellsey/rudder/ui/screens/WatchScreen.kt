@@ -99,7 +99,7 @@ fun WatchScreen(vm: RudderViewModel) {
                 }
             }
             if (!has) {
-                Hint("Add Jellyfin in Settings to see what's playing, carry on watching and control your TV from here.")
+                MascotEmpty(com.wellsey.rudder.data.ServiceType.JELLYFIN, "No Jellyfin yet", "Add Jellyfin in Settings to see what's playing, carry on watching and control your TV from here.")
                 return@item
             }
             error?.let { Hint(it) }

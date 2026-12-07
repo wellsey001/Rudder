@@ -296,3 +296,25 @@ fun HomeServiceCards(vm: RudderViewModel, nav: Nav, editing: Boolean, onDoneEdit
         )
     }
 }
+
+
+/** An empty page with a friendly mascot, who waves when the page appears. [t] null is Cap'n Rudd. */
+@Composable
+fun MascotEmpty(t: ServiceType?, title: String, text: String, modifier: Modifier = Modifier) {
+    val p = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(250)
+        p.animateTo(1f, androidx.compose.animation.core.tween(3600, easing = androidx.compose.animation.core.LinearEasing))
+        p.snapTo(0f)
+    }
+    Column(modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        com.wellsey.rudder.ui.components.RigView(
+            if (t == null) com.wellsey.rudder.ui.components.MascotRigs.rudder else rigOf(t), 120.dp, p.value
+        )
+        Text(title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(
+            text, color = Palette.Dim, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(top = 4.dp, start = 12.dp, end = 12.dp)
+        )
+    }
+}

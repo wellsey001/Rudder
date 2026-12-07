@@ -1,6 +1,7 @@
 package com.wellsey.rudder.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
     val queue by vm.queue.collectAsState()
     var removing by remember { mutableStateOf<QueueItem?>(null) }
     var blocklist by remember { mutableStateOf(true) }
+    var fixing by remember { mutableStateOf<QueueItem?>(null) }
 
     // Keep the progress live while this screen is open.
     LaunchedEffect(Unit) {
@@ -67,7 +69,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
     ) {
         item {
             header()
-            if (queue.isEmpty()) Hint("When Sonarr or Radarr grab something, you'll see its progress here.")
+            if (queue.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.QBITTORRENT, "Nothing downloading", "When Sonarr or Radarr grab something, you'll see its progress here.")
         }
         items(queue, key = { it.serviceId + it.id }) { q ->
             Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).glass().padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
@@ -95,10 +97,18 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
                             Text(it, color = Palette.Amber, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
                         }
                     }
+                    if (q.stuck && q.downloadId.isNotBlank()) {
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            com.wellsey.rudder.ui.components.Pill("Fix import", true) { fixing = q }
+                            com.wellsey.rudder.ui.components.Pill("Remove", false) { removing = q }
+                        }
+                    }
                 }
             }
         }
     }
+
+    fixing?.let { q -> FixImportDialog(vm, q) { fixing = null } }
 
     removing?.let { q ->
         AlertDialog(
@@ -125,4 +135,68 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } }
         )
     }
+}
+
+
+/** Shows what Sonarr or Radarr found in a stuck download, and imports the files it recognises. */
+@Composable
+private fun FixImportDialog(vm: RudderViewModel, q: QueueItem, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var files by remember { mutableStateOf<List<com.wellsey.rudder.data.ImportFile>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(q.downloadId) {
+        try {
+            files = vm.client(q.serviceId)?.importCandidates(q.downloadId) ?: emptyList()
+        } catch (e: Exception) {
+            error = com.wellsey.rudder.data.Http.friendly(e)
+        }
+    }
+    val app = if (q.kind == com.wellsey.rudder.data.Kind.TV) "Sonarr" else "Radarr"
+    val matched = files.orEmpty().filter { it.matched }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Fix ${q.title}") },
+        text = {
+            Column {
+                when {
+                    error != null -> Text(error!!, color = Palette.Red)
+                    files == null -> Text("Asking $app what it found…", color = Palette.Dim)
+                    files!!.isEmpty() -> Text("$app couldn't find any video files in this download. It may still be unpacking, or it might be a bad release. Removing it with blocklist on lets $app look for another.", color = Palette.Dim, fontSize = 14.sp)
+                    else -> {
+                        Text(
+                            if (matched.isNotEmpty()) "$app recognised ${matched.size} of ${files!!.size} files. Import moves them into your library."
+                            else "$app couldn't tell which ${if (q.kind == com.wellsey.rudder.data.Kind.TV) "episodes" else "film"} these are. Match them in $app under Activity → Queue → Manual Import.",
+                            color = Palette.Dim, fontSize = 14.sp
+                        )
+                        files!!.take(8).forEach { f ->
+                            Column(Modifier.padding(top = 10.dp)) {
+                                Text(f.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    if (f.matched) listOfNotNull(f.mediaTitle, f.episodes.ifBlank { null }).joinToString(" · ") else "Not matched",
+                                    fontSize = 12.sp, color = if (f.matched) Palette.Green else Palette.Amber
+                                )
+                                f.rejections.firstOrNull()?.let { Text(it, fontSize = 12.sp, color = Palette.Amber, maxLines = 2) }
+                            }
+                        }
+                        if (files!!.size > 8) Text("and ${files!!.size - 8} more", fontSize = 12.sp, color = Palette.Dim, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (matched.isNotEmpty()) TextButton(enabled = !busy, onClick = {
+                busy = true
+                vm.act(q.serviceId, { err ->
+                    busy = false
+                    Toast.makeText(ctx, err ?: "Importing ${matched.size} ${if (matched.size == 1) "file" else "files"}", Toast.LENGTH_SHORT).show()
+                    if (err == null) {
+                        onClose()
+                        vm.refreshQueue()
+                    }
+                }, refresh = false) { it.manualImport(matched) }
+            }) { Text(if (busy) "Importing…" else "Import ${matched.size}") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Close") } }
+    )
 }

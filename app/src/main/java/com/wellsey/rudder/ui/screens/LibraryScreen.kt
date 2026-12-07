@@ -93,7 +93,7 @@ fun LibraryScreen(vm: RudderViewModel, nav: Nav, kind: Kind) {
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Sort.entries.forEach { s -> Pill(s.label, sort == s) { sort = s } }
                 }
-                if (!has) Hint(if (kind == Kind.TV) "Add Sonarr in Settings to see your shows here." else "Add Radarr in Settings to see your films here.", Modifier.padding(top = 12.dp))
+                if (!has) MascotEmpty(if (kind == Kind.TV) com.wellsey.rudder.data.ServiceType.SONARR else com.wellsey.rudder.data.ServiceType.RADARR, if (kind == Kind.TV) "No Sonarr yet" else "No Radarr yet", if (kind == Kind.TV) "Add Sonarr in Settings to see your shows here." else "Add Radarr in Settings to see your films here.")
             }
         }
         items(shown, key = { it.key }) { m -> PosterTile(m) { nav.open(Route.Detail(m.key)) } }

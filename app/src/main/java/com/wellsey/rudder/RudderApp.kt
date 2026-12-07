@@ -19,6 +19,7 @@ class RudderApp : Application() {
         com.wellsey.rudder.ui.lock.AppLock.init(this)
         RequestAlerts.createChannel(this)
         DownloadAlerts.createChannel(this)
+        com.wellsey.rudder.notify.ServerAlerts.createChannel(this)
         RequestAlerts.schedule(this)
         // When you switch between Wi-Fi and mobile data, check again which address to use.
         try {

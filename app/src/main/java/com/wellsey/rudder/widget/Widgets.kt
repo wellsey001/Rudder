@@ -33,10 +33,15 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.wellsey.rudder.MainActivity
+import com.wellsey.rudder.R
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.layout.size
 import com.wellsey.rudder.ui.theme.Looks
 import com.wellsey.rudder.util.Fmt
 
-private val Bg = Color(0xF20D1522)
+private val Bg = Color(0xF50E1A2B)
+private val Panel = Color(0xFF16243A)
 private val White = Color.White
 private val Dim = Color(0xB3FFFFFF)
 private val Faint = Color(0x73FFFFFF)
@@ -54,13 +59,23 @@ private fun Card(tab: String, content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
+/** The widget's title, with its mascot: Nimbus for downloads, Telly for what's coming, Rackley for the server. */
 @Composable
-private fun Heading(text: String, right: String = "") {
+private fun Heading(text: String, mascot: Int, right: String = "") {
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = TextStyle(color = ColorProvider(accent()), fontSize = 13.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
-        if (right.isNotBlank()) Text(right, style = TextStyle(color = ColorProvider(Dim), fontSize = 12.sp))
+        Image(ImageProvider(mascot), contentDescription = null, modifier = GlanceModifier.size(30.dp))
+        Spacer(GlanceModifier.width(8.dp))
+        Text(text, maxLines = 1, style = TextStyle(color = ColorProvider(White), fontSize = 15.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.defaultWeight())
+        if (right.isNotBlank()) Text(right, style = TextStyle(color = ColorProvider(accent()), fontSize = 12.sp, fontWeight = FontWeight.Medium))
     }
-    Spacer(GlanceModifier.height(8.dp))
+    Spacer(GlanceModifier.height(10.dp))
+}
+
+/** A soft rounded panel for each row. */
+@Composable
+private fun RowPanel(content: @Composable () -> Unit) {
+    Column(GlanceModifier.fillMaxWidth().cornerRadius(14.dp).background(ColorProvider(Panel)).padding(horizontal = 10.dp, vertical = 8.dp)) { content() }
+    Spacer(GlanceModifier.height(6.dp))
 }
 
 @Composable
@@ -82,17 +97,19 @@ class DownloadsWidget : GlanceAppWidget() {
         provideContent {
             Card("Downloads") {
                 val speeds = if (s?.down != null) "↓ ${Fmt.speed(s.down)}  ↑ ${Fmt.speed(s.up ?: 0)}" else ""
-                Heading("Downloads", speeds)
-                if (s == null || s.downloads.isEmpty()) Empty("Nothing downloading")
+                Heading("Downloads", R.drawable.mascot_qbittorrent, speeds)
+                if (s == null || s.downloads.isEmpty()) Empty("Nothing downloading. Nimbus is resting.")
                 s?.downloads?.forEach { (name, p, eta) ->
-                    Line(name, 13, bold = true)
-                    Row(GlanceModifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        LinearProgressIndicator(
-                            progress = p, modifier = GlanceModifier.defaultWeight().height(4.dp),
-                            color = ColorProvider(accent()), backgroundColor = ColorProvider(Track)
-                        )
-                        Spacer(GlanceModifier.width(8.dp))
-                        Text("${(p * 100).toInt()}%${if (eta.isNotBlank()) " · $eta" else ""}", style = TextStyle(color = ColorProvider(Faint), fontSize = 11.sp))
+                    RowPanel {
+                        Line(name, 13, bold = true)
+                        Row(GlanceModifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            LinearProgressIndicator(
+                                progress = p, modifier = GlanceModifier.defaultWeight().height(5.dp).cornerRadius(3.dp),
+                                color = ColorProvider(accent()), backgroundColor = ColorProvider(Track)
+                            )
+                            Spacer(GlanceModifier.width(8.dp))
+                            Text("${(p * 100).toInt()}%${if (eta.isNotBlank()) " · $eta" else ""}", style = TextStyle(color = ColorProvider(Dim), fontSize = 11.sp))
+                        }
                     }
                 }
             }
@@ -107,16 +124,21 @@ class UpcomingWidget : GlanceAppWidget() {
         val s = WidgetData.load(context)
         provideContent {
             Card("Calendar") {
-                Heading("Coming up")
+                Heading("Coming up", R.drawable.mascot_sonarr)
                 if (s == null || s.upcoming.isEmpty()) Empty("Nothing in the next two weeks")
                 s?.upcoming?.forEach { (title, detail, whenText) ->
-                    Row(GlanceModifier.fillMaxWidth().padding(bottom = 7.dp)) {
-                        Column(GlanceModifier.defaultWeight()) {
-                            Line(title, 13, bold = true)
-                            Line(detail, 12, Dim)
+                    RowPanel {
+                        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(GlanceModifier.defaultWeight()) {
+                                Line(title, 13, bold = true)
+                                Line(detail, 12, Dim)
+                            }
+                            Spacer(GlanceModifier.width(8.dp))
+                            Text(
+                                whenText, maxLines = 1, style = TextStyle(color = ColorProvider(White), fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                                modifier = GlanceModifier.cornerRadius(10.dp).background(ColorProvider(Track)).padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
                         }
-                        Spacer(GlanceModifier.width(8.dp))
-                        Text(whenText, style = TextStyle(color = ColorProvider(Faint), fontSize = 11.sp))
                     }
                 }
             }
@@ -132,14 +154,14 @@ class ServerWidget : GlanceAppWidget() {
         provideContent {
             Card("Server") {
                 if (s?.serverName == null) {
-                    Heading("Server")
+                    Heading("Server", R.drawable.mascot_unraid)
                     Empty("Add Unraid in Rudder to see your server here")
                 } else {
-                    Heading(s.serverName, if (s.started) "Array started" else "Array stopped")
+                    Heading(s.serverName, R.drawable.mascot_unraid, if (s.started) "Array started" else "Array stopped")
                     s.storage?.let { st ->
                         Line("Storage ${(st * 100).toInt()}%", 12, Dim)
                         LinearProgressIndicator(
-                            progress = st, modifier = GlanceModifier.fillMaxWidth().height(4.dp).padding(top = 4.dp),
+                            progress = st, modifier = GlanceModifier.fillMaxWidth().height(6.dp).cornerRadius(3.dp).padding(top = 4.dp),
                             color = ColorProvider(if (st > 0.9f) Color(0xFFFF453A) else accent()), backgroundColor = ColorProvider(Track)
                         )
                         Spacer(GlanceModifier.height(8.dp))
