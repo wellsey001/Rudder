@@ -3,7 +3,6 @@ package com.wellsey.rudder.ui.components
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
