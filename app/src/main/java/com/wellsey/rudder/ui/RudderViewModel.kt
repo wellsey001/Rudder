@@ -114,6 +114,10 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             launch { refreshRequests() }
             launch { refreshTorrents() }
             launch { refreshServer() }
+            refreshIndexers()
+            refreshJellyfin()
+            // The calendar page's months are kept fresh too.
+            _months.value.keys.forEach { loadMonth(it, force = true) }
             _library.value = lib.awaitAll().flatten()
             _calendar.value = cal.awaitAll().flatten().sortedBy { it.date }
             _queue.value = q.awaitAll().flatten()
@@ -218,6 +222,26 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     fun unraidAct(done: (String?) -> Unit, block: suspend (UnraidClient) -> Unit) {
         val s = services.value.firstOrNull { it.type == ServiceType.UNRAID } ?: return done("Add Unraid first")
         run(done, { reloadServer() }) { block(UnraidClient(s)) }
+    }
+
+    // ---- Calendar, a month at a time ----
+
+    private val _months = MutableStateFlow<Map<java.time.YearMonth, List<CalItem>>>(emptyMap())
+    val months: StateFlow<Map<java.time.YearMonth, List<CalItem>>> = _months
+    private val monthLoadedAt = HashMap<java.time.YearMonth, Long>()
+
+    fun loadMonth(ym: java.time.YearMonth, force: Boolean = false) {
+        if (!force && System.currentTimeMillis() - (monthLoadedAt[ym] ?: 0L) < 10 * 60_000) return
+        monthLoadedAt[ym] = System.currentTimeMillis()
+        val zone = java.time.ZoneId.systemDefault()
+        // A day either side, so time zones don't lose anything at the edges.
+        val start = ym.atDay(1).atStartOfDay(zone).toInstant().minusSeconds(86_400)
+        val end = ym.atEndOfMonth().plusDays(2).atStartOfDay(zone).toInstant()
+        viewModelScope.launch {
+            val items = arr().map { s -> async { runCatching { ArrClient(s).calendarBetween(start, end) }.getOrDefault(emptyList()) } }
+                .awaitAll().flatten().sortedBy { it.date }
+            _months.value = _months.value + (ym to items)
+        }
     }
 
     // ---- Jellyfin ----

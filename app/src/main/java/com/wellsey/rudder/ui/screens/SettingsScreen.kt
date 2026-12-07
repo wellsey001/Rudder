@@ -489,10 +489,10 @@ fun UpdateCard(vm: RudderViewModel) {
 private fun TabBarCard() {
     val ctx = LocalContext.current
     val bar by TabPrefs.bar.collectAsState()
-    val order = bar + Tab.entries.filter { it !in bar }
+    val order = bar.dropLast(1) + Tab.entries.filter { it !in bar } + Tab.More
     Column(Modifier.fillMaxWidth().glass().padding(vertical = 6.dp)) {
         Text(
-            "Up to ${TabPrefs.MAX} tabs fit in the bar. The rest show as shortcuts on Home.",
+            "Up to ${TabPrefs.MAX} tabs fit in the bar. Everything else is under More.",
             color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
         order.forEach { t ->
@@ -502,16 +502,16 @@ private fun TabBarCard() {
                 Icon(t.icon, null, tint = if (on) Palette.Accent else Palette.Faint, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
                 Text(t.label, color = if (on) Palette.Text else Palette.Dim, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (on && t != Tab.Home) {
+                if (on && t != Tab.Home && t != Tab.More) {
                     IconButton(onClick = { TabPrefs.move(t, -1) }, enabled = i > 1) {
                         Icon(Icons.Rounded.KeyboardArrowUp, "Move up", tint = if (i > 1) Palette.Dim else Palette.Faint.copy(alpha = 0.3f))
                     }
-                    IconButton(onClick = { TabPrefs.move(t, 1) }, enabled = i < bar.size - 1) {
-                        Icon(Icons.Rounded.KeyboardArrowDown, "Move down", tint = if (i < bar.size - 1) Palette.Dim else Palette.Faint.copy(alpha = 0.3f))
+                    IconButton(onClick = { TabPrefs.move(t, 1) }, enabled = i < bar.size - 2) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, "Move down", tint = if (i < bar.size - 2) Palette.Dim else Palette.Faint.copy(alpha = 0.3f))
                     }
                 }
                 Switch(
-                    checked = on, enabled = t != Tab.Home,
+                    checked = on, enabled = t != Tab.Home && t != Tab.More,
                     onCheckedChange = {
                         if (!TabPrefs.toggle(t)) Toast.makeText(ctx, "The bar is full. Take one out first.", Toast.LENGTH_SHORT).show()
                     },

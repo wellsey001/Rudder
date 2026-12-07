@@ -1,0 +1,269 @@
+package com.wellsey.rudder.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wellsey.rudder.data.Kind
+import com.wellsey.rudder.data.Reach
+import com.wellsey.rudder.data.ServiceConfig
+import com.wellsey.rudder.data.ServiceType
+import com.wellsey.rudder.ui.RudderViewModel
+import com.wellsey.rudder.ui.components.Palette
+import com.wellsey.rudder.ui.components.ServiceBadge
+import com.wellsey.rudder.ui.components.glass
+import com.wellsey.rudder.util.Fmt
+import java.time.Instant
+
+/** How one thing is doing, in a few words, and whether it needs a look. */
+private data class Line(val text: String, val level: Level)
+private enum class Level { Good, Warn, Bad, Unknown }
+
+/** Live one-liners for services and pages, shared by the services menu and More. */
+@Composable
+private fun rememberLines(vm: RudderViewModel): Lines {
+    val library by vm.library.collectAsState()
+    val requests by vm.requests.collectAsState()
+    val transfer by vm.transfer.collectAsState()
+    val torrents by vm.torrents.collectAsState()
+    val queue by vm.queue.collectAsState()
+    val calendar by vm.calendar.collectAsState()
+    val indexers by vm.indexers.collectAsState()
+    val jelly by vm.jelly.collectAsState()
+    val jellyfin by vm.jellyfin.collectAsState()
+    val status by vm.status.collectAsState()
+    val routes by Reach.routes.collectAsState()
+    return Lines(
+        shows = library.count { it.kind == Kind.TV },
+        films = library.count { it.kind == Kind.MOVIE },
+        missingEps = library.filter { it.kind == Kind.TV && it.monitored }.sumOf { it.missing },
+        missingFilms = library.count { it.kind == Kind.MOVIE && it.monitored && !it.complete },
+        pending = requests.count { it.pending },
+        downloading = queue.size + torrents.count { it.group == "Downloading" && queue.none { q -> q.title == it.name } },
+        speed = transfer?.dlSpeed,
+        thisWeek = calendar.count { it.date.isAfter(Instant.now()) && it.date.isBefore(Instant.now().plusSeconds(7 * 86_400)) },
+        failing = indexers?.count { it.enabled && it.failing },
+        watching = jellyfin?.sessions?.count { it.playing != null } ?: jelly?.watching?.size,
+        status = status.mapValues { (id, st) -> st.online to (routes[id]?.home == false) },
+        errors = status.mapValues { it.value.error },
+    )
+}
+
+private class Lines(
+    val shows: Int, val films: Int, val missingEps: Int, val missingFilms: Int, val pending: Int,
+    val downloading: Int, val speed: Long?, val thisWeek: Int, val failing: Int?, val watching: Int?,
+    /** Online, and whether it's using the away address. */
+    val status: Map<String, Pair<Boolean, Boolean>>,
+    val errors: Map<String, String?>,
+) {
+    fun service(s: ServiceConfig): Line {
+        val st = status[s.id] ?: return Line("Checking…", Level.Unknown)
+        if (!st.first) return Line(errors[s.id] ?: "Can't reach it", Level.Bad)
+        val away = if (st.second) " · Away" else ""
+        return when (s.type) {
+            ServiceType.SONARR -> Line("$shows shows" + if (missingEps > 0) " · $missingEps episodes missing" else " · all caught up", Level.Good)
+            ServiceType.RADARR -> Line("$films films" + if (missingFilms > 0) " · $missingFilms missing" else " · all caught up", Level.Good)
+            ServiceType.SEERR -> if (pending > 0) Line("$pending ${if (pending == 1) "request" else "requests"} waiting", Level.Warn) else Line("No requests waiting$away", Level.Good)
+            ServiceType.QBITTORRENT -> Line(downloads(), Level.Good)
+            ServiceType.PROWLARR -> when {
+                failing == null -> Line("Indexer health and search$away", Level.Good)
+                failing > 0 -> Line("$failing ${if (failing == 1) "indexer has" else "indexers have"} a problem", Level.Warn)
+                else -> Line("All indexers working$away", Level.Good)
+            }
+            ServiceType.JELLYFIN, ServiceType.JELLYSTAT -> Line(watchingLine() + away, Level.Good)
+            ServiceType.UNRAID -> Line("Disks, containers and array$away", Level.Good)
+        }
+    }
+
+    fun downloads() = if (downloading == 0) "Nothing downloading" else "$downloading downloading" + (speed?.let { " · ${Fmt.speed(it)}" } ?: "")
+    fun watchingLine() = when (watching) {
+        null -> "Who's watching"
+        0 -> "Nobody watching right now"
+        else -> "$watching watching now"
+    }
+
+    fun tab(t: Tab): Line = when (t) {
+        Tab.Downloads -> Line(downloads(), Level.Good)
+        Tab.Calendar -> Line(if (thisWeek > 0) "$thisWeek coming up this week" else "Nothing this week", Level.Good)
+        Tab.Discover -> Line("Find something new to request", Level.Good)
+        Tab.Watch -> Line(watchingLine() + " · TV remote", Level.Good)
+        Tab.Indexers -> if ((failing ?: 0) > 0) Line("$failing ${if (failing == 1) "indexer has" else "indexers have"} a problem", Level.Warn) else Line("Indexer health and search", Level.Good)
+        Tab.Server -> Line("Unraid disks, containers and stats", Level.Good)
+        Tab.Shows -> Line("$shows shows", Level.Good)
+        Tab.Films -> Line("$films films", Level.Good)
+        Tab.Requests -> Line(if (pending > 0) "$pending waiting" else "All sorted", if (pending > 0) Level.Warn else Level.Good)
+        Tab.Home, Tab.More -> Line("", Level.Good)
+    }
+}
+
+@Composable
+private fun Level.colour(): Color = when (this) {
+    Level.Good -> Palette.Green
+    Level.Warn -> Palette.Amber
+    Level.Bad -> Palette.Red
+    Level.Unknown -> Palette.Faint
+}
+
+/** Where tapping a service in the menu takes you. */
+private fun destination(t: ServiceType): Tab = when (t) {
+    ServiceType.SONARR -> Tab.Shows
+    ServiceType.RADARR -> Tab.Films
+    ServiceType.SEERR -> Tab.Requests
+    ServiceType.QBITTORRENT -> Tab.Downloads
+    ServiceType.PROWLARR -> Tab.Indexers
+    ServiceType.JELLYFIN -> Tab.Watch
+    ServiceType.JELLYSTAT, ServiceType.UNRAID -> Tab.Server
+}
+
+/** The menu that slides in from the left: every service, and where it lives in Rudder. */
+@Composable
+fun ServicesDrawer(vm: RudderViewModel, onPick: (Tab) -> Unit, onOpen: (Route) -> Unit, onClose: () -> Unit) {
+    val services by vm.services.collectAsState()
+    val lines = rememberLines(vm)
+    val healthy = services.count { lines.service(it).level == Level.Good }
+    ModalDrawerSheet(
+        modifier = Modifier.width(318.dp).fillMaxHeight(),
+        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+        drawerContainerColor = Palette.Bg,
+    ) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Your services", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close menu", tint = Palette.Dim) }
+            }
+            Text(
+                if (services.isEmpty()) "Nothing connected yet" else "${services.size} connected · $healthy running smoothly",
+                color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp)
+            )
+            LazyColumn(Modifier.weight(1f)) {
+                items(services, key = { it.id }) { s ->
+                    val line = lines.service(s)
+                    MenuRow(s.type.let { com.wellsey.rudder.ui.components.serviceIcon(it) }, Color(s.type.colour), s.name, line.text, line.level) {
+                        onPick(destination(s.type))
+                    }
+                }
+            }
+            HorizontalDivider(color = Palette.Wash.copy(alpha = 0.10f))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpen(Route.EditService(null)) }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Add, null, tint = Palette.Accent)
+                Spacer(Modifier.width(12.dp))
+                Text("Add a service", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpen(Route.Settings) }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Settings, null, tint = Palette.Dim)
+                Spacer(Modifier.width(12.dp))
+                Text("Settings", color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(icon: ImageVector, tint: Color, title: String, subtitle: String, level: Level, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(
+                subtitle, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = when (level) {
+                    Level.Warn -> Palette.Amber
+                    Level.Bad -> Palette.Red
+                    else -> Palette.Dim
+                }
+            )
+        }
+        Box(Modifier.size(9.dp).clip(CircleShape).background(level.colour()))
+    }
+}
+
+/** Everything that isn't in the tab bar. */
+@Composable
+fun MoreScreen(vm: RudderViewModel, nav: Nav) {
+    val services by vm.services.collectAsState()
+    val bar by TabPrefs.bar.collectAsState()
+    val lines = rememberLines(vm)
+    val pages = Tab.entries.filter { t ->
+        t != Tab.Home && t != Tab.More && t !in bar && (t.needs.isEmpty() || services.any { it.type in t.needs })
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = BottomBarSpace)
+    ) {
+        item { Text("More", color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)) }
+        item {
+            Column(Modifier.fillMaxWidth().glass()) {
+                pages.forEach { t ->
+                    val line = lines.tab(t)
+                    MoreRow(t.icon, t.label, line.text, line.level) { nav.tab(t) }
+                    HorizontalDivider(color = Palette.Wash.copy(alpha = 0.08f))
+                }
+                MoreRow(Icons.Rounded.Settings, "Settings", "Services, notifications, look, lock and backup", Level.Good) { nav.open(Route.Settings) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreRow(icon: ImageVector, title: String, subtitle: String, level: Level, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Palette.Accent, modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            Text(subtitle, color = if (level == Level.Warn) Palette.Amber else Palette.Dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Rounded.ChevronRight, null, tint = Palette.Faint)
+    }
+}

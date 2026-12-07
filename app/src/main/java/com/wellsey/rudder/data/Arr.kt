@@ -65,6 +65,8 @@ data class QueueItem(
     val status: String,
     val problem: String?,
     val client: String,
+    /** The show or film it belongs to, for its poster. */
+    val mediaId: Int = 0,
 )
 
 data class Episode(
@@ -173,7 +175,10 @@ class ArrClient(private val s: ServiceConfig) {
 
     suspend fun calendar(days: Long = 14): List<CalItem> {
         val start = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(1, ChronoUnit.DAYS)
-        val end = start.plus(days + 1, ChronoUnit.DAYS)
+        return calendarBetween(start, start.plus(days + 1, ChronoUnit.DAYS))
+    }
+
+    suspend fun calendarBetween(start: Instant, end: Instant): List<CalItem> {
         val extra = if (tv) "&includeSeries=true" else ""
         val a = JSONArray(call("GET", "/api/v3/calendar?start=$start&end=$end$extra"))
         val out = ArrayList<CalItem>()
@@ -224,7 +229,8 @@ class ArrClient(private val s: ServiceConfig) {
                 if (size > 0) (1f - left.toFloat() / size).coerceIn(0f, 1f) else 0f,
                 size, left, o.optString("timeleft"),
                 o.optString("trackedDownloadState").ifBlank { o.optString("status") },
-                problem, o.optString("downloadClient")
+                problem, o.optString("downloadClient"),
+                if (tv) o.optInt("seriesId") else o.optInt("movieId"),
             )
         }
     }

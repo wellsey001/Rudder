@@ -54,14 +54,12 @@ import com.wellsey.rudder.ui.components.SearchField
 private enum class Sort(val label: String) { Az("A–Z"), Added("Recently added"), Missing("Missing") }
 
 @Composable
-fun LibraryScreen(vm: RudderViewModel, nav: Nav) {
+fun LibraryScreen(vm: RudderViewModel, nav: Nav, kind: Kind) {
     val library by vm.library.collectAsState()
-    var kind by rememberSaveable { mutableStateOf(Kind.TV) }
+    val services by vm.services.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(Sort.Az) }
-    val hasTv = vm.servicesFor(Kind.TV).isNotEmpty()
-    val hasFilms = vm.servicesFor(Kind.MOVIE).isNotEmpty()
-    if (!hasTv && hasFilms && kind == Kind.TV) kind = Kind.MOVIE
+    val has = services.any { it.type == if (kind == Kind.TV) com.wellsey.rudder.data.ServiceType.SONARR else com.wellsey.rudder.data.ServiceType.RADARR }
 
     val shown = remember(library, kind, query, sort) {
         val q = query.trim().lowercase()
@@ -83,23 +81,18 @@ fun LibraryScreen(vm: RudderViewModel, nav: Nav) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ScreenTitle("Library", "${shown.size} ${if (kind == Kind.TV) "shows" else "films"}", Modifier.weight(1f))
+                    ScreenTitle(if (kind == Kind.TV) "TV Shows" else "Films", "${shown.size} ${if (kind == Kind.TV) "shows" else "films"}", Modifier.weight(1f))
                     if (vm.servicesFor(kind).isNotEmpty()) {
                         IconButton(onClick = { nav.open(Route.Add(kind)) }) {
                             Icon(Icons.Rounded.Add, if (kind == Kind.TV) "Add a show" else "Add a film", tint = Palette.Accent)
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (hasTv) Pill("TV", kind == Kind.TV) { kind = Kind.TV }
-                    if (hasFilms) Pill("Films", kind == Kind.MOVIE) { kind = Kind.MOVIE }
-                }
-                Spacer(Modifier.padding(top = 10.dp))
                 SearchField(query, { query = it }, if (kind == Kind.TV) "Search your shows" else "Search your films")
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Sort.entries.forEach { s -> Pill(s.label, sort == s) { sort = s } }
                 }
-                if (!hasTv && !hasFilms) Hint("Add Sonarr or Radarr in Settings to see your library here.", Modifier.padding(top = 12.dp))
+                if (!has) Hint(if (kind == Kind.TV) "Add Sonarr in Settings to see your shows here." else "Add Radarr in Settings to see your films here.", Modifier.padding(top = 12.dp))
             }
         }
         items(shown, key = { it.key }) { m -> PosterTile(m) { nav.open(Route.Detail(m.key)) } }

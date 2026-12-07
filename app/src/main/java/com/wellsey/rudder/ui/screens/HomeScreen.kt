@@ -1,6 +1,7 @@
 package com.wellsey.rudder.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -22,16 +24,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,23 +52,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wellsey.rudder.data.Kind
-import com.wellsey.rudder.data.Reach
+import com.wellsey.rudder.data.ServiceType
 import com.wellsey.rudder.ui.RudderViewModel
 import com.wellsey.rudder.ui.components.Palette
 import com.wellsey.rudder.ui.components.Poster
 import com.wellsey.rudder.ui.components.Progress
-import com.wellsey.rudder.ui.components.SectionHeader
-import com.wellsey.rudder.ui.components.ServiceBadge
-import com.wellsey.rudder.ui.components.Wordmark
 import com.wellsey.rudder.ui.components.glass
 import com.wellsey.rudder.util.Fmt
 import java.time.Instant
+import java.time.LocalTime
+import java.time.format.TextStyle
+import java.util.Locale
 
+private enum class HomeFilter(val label: String) { All("All"), Shows("Shows"), Films("Films") }
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(vm: RudderViewModel, nav: Nav) {
     val services by vm.services.collectAsState()
-    val status by vm.status.collectAsState()
-    val routes by Reach.routes.collectAsState()
     val library by vm.library.collectAsState()
     val calendar by vm.calendar.collectAsState()
     val queue by vm.queue.collectAsState()
@@ -65,251 +77,210 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
     val requests by vm.requests.collectAsState()
     val transfer by vm.transfer.collectAsState()
     val torrents by vm.torrents.collectAsState()
-    val pendingRequests = requests.filter { it.pending }
     val jelly by vm.jelly.collectAsState()
     val update by vm.update.collectAsState()
+    var filter by rememberSaveable { mutableStateOf(HomeFilter.All) }
+    var addMenu by remember { mutableStateOf(false) }
+
+    val hasTv = services.any { it.type == ServiceType.SONARR }
+    val hasFilms = services.any { it.type == ServiceType.RADARR }
+    val hasSeerr = services.any { it.type == ServiceType.SEERR }
+    fun wanted(k: Kind) = filter == HomeFilter.All || (filter == HomeFilter.Shows) == (k == Kind.TV)
+    val pending = requests.filter { it.pending }
     val watching = jelly?.watching.orEmpty()
-    val upcoming = remember(calendar) { calendar.filter { it.date.isAfter(Instant.now().minusSeconds(3 * 3600)) }.take(8) }
-    val shows = library.count { it.kind == Kind.TV }
-    val films = library.count { it.kind == Kind.MOVIE }
-    val missingEps = library.filter { it.kind == Kind.TV && it.monitored }.sumOf { it.missing }
-    val missingFilms = library.count { it.kind == Kind.MOVIE && it.monitored && !it.complete }
-    val bar by TabPrefs.bar.collectAsState()
-    // Tabs you've taken out of the bar are still a tap away here.
-    val extraTabs = Tab.entries.filter { t -> t !in bar && (t.needs.isEmpty() || services.any { it.type in t.needs }) }
+    val downloading = queue.filter { wanted(it.kind) }
+    val week = remember(calendar, filter) {
+        val from = Instant.now().minusSeconds(3 * 3600)
+        val to = Instant.now().plusSeconds(7 * 86_400)
+        calendar.filter { it.date.isAfter(from) && it.date.isBefore(to) && wanted(it.kind) }.take(10)
+    }
+    val evening = LocalTime.now().hour >= 17
 
-    LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = BottomBarSpace)
-    ) {
-        item {
-            Row(verticalAlignment = Alignment.Top) {
-                Wordmark(Fmt.greeting(), Modifier.weight(1f), spinning = loading)
-                IconButton(onClick = { vm.refreshAll() }, modifier = Modifier.padding(top = 10.dp)) {
-                    Icon(Icons.Rounded.Refresh, "Refresh", tint = if (loading) Palette.Accent else Palette.Dim)
-                }
-                IconButton(onClick = { nav.open(Route.Settings) }, modifier = Modifier.padding(top = 10.dp)) {
-                    Icon(Icons.Rounded.Settings, "Settings", tint = Palette.Dim)
-                }
-            }
-        }
-
-        if (services.isEmpty()) {
-            item {
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 24.dp).glass().padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("Let's get you set up", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Add Sonarr, Radarr, Seerr, qBittorrent, Jellyfin or Prowlarr to see your library, requests, what's coming up and what's downloading. Already set up on another phone? Restore a backup in Settings.",
-                        color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
-                    )
-                    Row(
-                        Modifier.clip(RoundedCornerShape(50)).background(Palette.Accent)
-                            .clickable { nav.open(Route.EditService(null)) }.padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Add, null, tint = Palette.OnAccent)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Add a service", color = Palette.OnAccent, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-            return@LazyColumn
-        }
-
-        item { SectionHeader("Services") }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(services, key = { it.id }) { s ->
-                    val st = status[s.id]
-                    val where = when {
-                        !s.type.ready -> "Coming soon"
-                        st == null -> "Checking…"
-                        !st.online -> "Offline"
-                        routes[s.id]?.home == false -> "Away"
-                        else -> "Home"
-                    }
-                    Row(
-                        Modifier.glass().clickable { nav.open(Route.EditService(s.id)) }.padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ServiceBadge(s.type, 34.dp)
+    Box(Modifier.fillMaxSize()) {
+        PullToRefreshBox(isRefreshing = loading, onRefresh = { vm.refreshAll() }, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                Modifier.fillMaxSize().statusBarsPadding(),
+                contentPadding = PaddingValues(top = 8.dp, bottom = BottomBarSpace + 70.dp)
+            ) {
+                item {
+                    Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(44.dp).glass(RoundedCornerShape(14.dp)).clickable { nav.menu() },
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Rounded.Menu, "Your services", tint = Palette.Text) }
                         Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(s.name, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    Modifier.size(7.dp).clip(CircleShape).background(
-                                        when (where) {
-                                            "Home", "Away" -> Palette.Green
-                                            "Offline" -> Palette.Red
-                                            else -> Palette.Faint
-                                        }
-                                    )
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(where, color = Palette.Dim, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat("Shows", "$shows", if (missingEps > 0) "$missingEps episodes missing" else "All caught up", Modifier.weight(1f)) {
-                    nav.tab(Tab.Library)
-                }
-                Stat("Films", "$films", if (missingFilms > 0) "$missingFilms missing" else "All caught up", Modifier.weight(1f)) {
-                    nav.tab(Tab.Library)
-                }
-            }
-        }
-
-        if (extraTabs.isNotEmpty()) {
-            item {
-                LazyRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(extraTabs, key = { "t" + it.name }) { t ->
-                        Row(
-                            Modifier.glass(RoundedCornerShape(50)).clickable { nav.tab(t) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(t.icon, null, tint = Palette.Accent, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(t.label, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        update?.let { u ->
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 14.dp).glass(fill = Palette.Accent.copy(alpha = 0.16f))
-                        .clickable { nav.open(Route.Settings) }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Rudder ${u.version} is available", color = Palette.Text, fontWeight = FontWeight.SemiBold)
-                        Text("Tap to update in Settings", color = Palette.Dim, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
-
-        if (watching.isNotEmpty()) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 14.dp).glass().clickable { nav.tab(Tab.Server) }.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Poster(watching.first().image, Modifier.width(40.dp).height(60.dp), corner = 8.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("${watching.size} watching now", color = Palette.Text, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            watching.take(2).joinToString(" · ") { "${it.user}: ${it.title}" },
-                            color = Palette.Dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        if (pendingRequests.isNotEmpty()) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 14.dp).glass(fill = Palette.Accent.copy(alpha = 0.16f))
-                        .clickable { nav.tab(Tab.Requests) }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Inbox, null, tint = Palette.Accent)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "${pendingRequests.size} ${if (pendingRequests.size == 1) "request" else "requests"} waiting",
-                            color = Palette.Text, fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            pendingRequests.take(3).joinToString(", ") { it.title },
-                            color = Palette.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionHeader("Downloading", Modifier.weight(1f))
-                if (queue.isNotEmpty() || torrents.isNotEmpty()) {
-                    Text("See all", color = Palette.Accent, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp).clickable { nav.tab(Tab.Downloads) })
-                }
-            }
-        }
-        transfer?.let { t ->
-            item {
-                Text(
-                    "qBittorrent  ↓ ${Fmt.speed(t.dlSpeed)}  ↑ ${Fmt.speed(t.upSpeed)}" +
-                        " · ${torrents.count { it.group == "Downloading" }} downloading" + if (t.altSpeed) " · slow mode" else "",
-                    color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)
-                )
-            }
-        }
-        if (queue.isEmpty()) {
-            item { Text("Nothing downloading right now.", color = Palette.Dim, fontSize = 14.sp) }
-        } else {
-            items(queue.take(3), key = { "q" + it.serviceId + it.id }) { q ->
-                Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).glass().padding(14.dp)) {
-                    Text(q.title, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(q.detail, color = Palette.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(8.dp))
-                    Progress(q.progress)
-                    Text(
-                        "${(q.progress * 100).toInt()}% · ${Fmt.timeLeft(q.timeLeft).ifBlank { q.status }}",
-                        color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-            }
-        }
-
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionHeader("Coming up", Modifier.weight(1f))
-                if (upcoming.isNotEmpty()) {
-                    Text("Calendar", color = Palette.Accent, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp).clickable { nav.tab(Tab.Calendar) })
-                }
-            }
-        }
-        if (upcoming.isEmpty()) {
-            item { Text("Nothing in the next two weeks.", color = Palette.Dim, fontSize = 14.sp) }
-        } else {
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(upcoming, key = { "c" + it.serviceId + it.mediaId + it.detail + it.date }) { c ->
-                        Column(
-                            Modifier.width(118.dp).clickable { nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }
-                        ) {
-                            Box {
-                                Poster(c.poster, Modifier.width(118.dp).height(176.dp))
-                                if (c.hasFile) {
+                        Text(if (evening) "Tonight" else "Today", color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        if (hasTv && hasFilms) {
+                            Row(Modifier.glass(RoundedCornerShape(14.dp)).padding(4.dp)) {
+                                HomeFilter.entries.forEach { f ->
+                                    val on = filter == f
                                     Text(
-                                        "Got it", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(Palette.Green).padding(horizontal = 8.dp, vertical = 3.dp)
+                                        f.label, color = if (on) Palette.OnAccent else Palette.Dim, fontSize = 13.sp,
+                                        fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) Palette.Accent else Color.Transparent)
+                                            .clickable { filter = f }.padding(horizontal = 10.dp, vertical = 8.dp)
                                     )
                                 }
                             }
-                            Text(c.title, color = Palette.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        } else {
+                            IconButton(onClick = { nav.open(Route.Settings) }) { Icon(Icons.Rounded.Settings, "Settings", tint = Palette.Dim) }
+                        }
+                    }
+                }
+
+                if (services.isEmpty()) {
+                    item { Welcome(nav) }
+                    return@LazyColumn
+                }
+
+                if (pending.isNotEmpty()) {
+                    item {
+                        Row(
+                            Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(Palette.Accent.copy(alpha = 0.14f)).border(1.dp, Palette.Accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .clickable { nav.tab(Tab.Requests) }.padding(horizontal = 14.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.Accent))
+                            Spacer(Modifier.width(10.dp))
                             Text(
-                                "${Fmt.day(Fmt.localDate(c.date))}${if (c.kind == Kind.TV) " · " + Fmt.time(c.date) else ""}",
-                                color = Palette.Dim, fontSize = 12.sp, maxLines = 1
+                                "${pending.size} ${if (pending.size == 1) "request" else "requests"} waiting for you",
+                                color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f)
+                            )
+                            Text("Review", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                    }
+                }
+
+                update?.let { u ->
+                    item {
+                        Row(
+                            Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
+                                .clickable { nav.open(Route.Settings) }.padding(horizontal = 14.dp, vertical = 13.dp)
+                        ) {
+                            Text("Rudder ${u.version} is ready to install", color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            Text("Update", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                    }
+                }
+
+                if (watching.isNotEmpty()) {
+                    item {
+                        Row(
+                            Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
+                                .clickable { nav.tab(if (services.any { it.type == ServiceType.JELLYFIN }) Tab.Watch else Tab.Server) }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Poster(watching.first().image, Modifier.width(34.dp).height(50.dp), corner = 7.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("${watching.size} watching now", color = Palette.Text, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    watching.take(2).joinToString(" · ") { "${it.user}: ${it.title}" },
+                                    color = Palette.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item { Heading("Downloading now") { nav.tab(Tab.Downloads) } }
+                if (downloading.isEmpty()) {
+                    item {
+                        val t = transfer
+                        val active = torrents.count { it.group == "Downloading" }
+                        Text(
+                            if (t != null && active > 0) "Nothing from Sonarr or Radarr. qBittorrent has $active going at ${Fmt.speed(t.dlSpeed)}."
+                            else "Nothing downloading right now.",
+                            color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp)
+                        )
+                    }
+                } else {
+                    item {
+                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(downloading, key = { "q" + it.serviceId + it.id }) { q ->
+                                val m = library.firstOrNull { it.serviceId == q.serviceId && it.id == q.mediaId }
+                                Column(Modifier.width(112.dp).clickable { if (m != null) nav.open(Route.Detail(m.key)) else nav.tab(Tab.Downloads) }) {
+                                    Box(Modifier.fillMaxWidth().height(164.dp)) {
+                                        Poster(m?.poster, Modifier.fillMaxSize())
+                                        if (m?.poster == null) {
+                                            Text(
+                                                q.title, color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 16.sp,
+                                                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
+                                            )
+                                        }
+                                        if (q.problem != null) {
+                                            Text(
+                                                "Problem", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(Palette.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Progress(q.progress, Modifier.padding(top = 6.dp))
+                                    val what = if (q.kind == Kind.TV) q.detail.substringBefore(" · ") else "Film"
+                                    Text(
+                                        "$what · ${Fmt.timeLeft(q.timeLeft).ifBlank { "${(q.progress * 100).toInt()}%" }}",
+                                        color = Palette.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item { Heading("This week") { nav.tab(Tab.Calendar) } }
+                if (week.isEmpty()) {
+                    item { Text("Nothing coming out in the next seven days.", color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp)) }
+                }
+                items(week, key = { "c" + it.serviceId + it.mediaId + it.detail + it.date }) { c ->
+                    val d = Fmt.localDate(c.date)
+                    Row(
+                        Modifier.fillMaxWidth().clickable { nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }
+                            .padding(horizontal = 20.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.width(48.dp).height(56.dp).glass(RoundedCornerShape(12.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.UK).uppercase(), color = Palette.Dim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("${d.dayOfMonth}", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Poster(c.poster, Modifier.width(38.dp).height(56.dp), corner = 8.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(c.title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (c.kind == Kind.TV) "${c.detail.substringBefore(" · ")} · ${Fmt.time(c.date)}" else "Film · ${c.detail}",
+                                color = Palette.Dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (c.hasFile) {
+                            Text(
+                                "Got it", color = Palette.Green, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Palette.Green.copy(alpha = 0.15f)).padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // The Add button floats above the tab bar.
+        if (services.isNotEmpty() && (hasTv || hasFilms || hasSeerr)) {
+            Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = 86.dp)) {
+                Row(
+                    Modifier.height(56.dp).clip(RoundedCornerShape(28.dp)).background(Palette.Accent).clickable { addMenu = true }
+                        .padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Add, null, tint = Palette.OnAccent)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add", color = Palette.OnAccent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+                DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                    if (hasTv) DropdownMenuItem(text = { Text("Add a show") }, leadingIcon = { Icon(Icons.Rounded.Tv, null) }, onClick = { addMenu = false; nav.open(Route.Add(Kind.TV)) })
+                    if (hasFilms) DropdownMenuItem(text = { Text("Add a film") }, leadingIcon = { Icon(Icons.Rounded.Movie, null) }, onClick = { addMenu = false; nav.open(Route.Add(Kind.MOVIE)) })
+                    if (hasSeerr) DropdownMenuItem(text = { Text("Discover and request") }, leadingIcon = { Icon(Icons.Rounded.Explore, null) }, onClick = { addMenu = false; nav.tab(Tab.Discover) })
                 }
             }
         }
@@ -317,10 +288,32 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
 }
 
 @Composable
-private fun Stat(label: String, value: String, note: String, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.glass().clickable(onClick = onClick).padding(16.dp)) {
-        Text(label, color = Palette.Dim, fontSize = 13.sp)
-        Text(value, color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text(note, color = Palette.Faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun Heading(text: String, onSeeAll: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text("See all", color = Palette.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onSeeAll))
+    }
+}
+
+@Composable
+private fun Welcome(nav: Nav) {
+    Column(
+        Modifier.padding(20.dp).fillMaxWidth().glass().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("Let's get you set up", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Add Sonarr, Radarr, Seerr, qBittorrent, Jellyfin or Prowlarr to see your shows, films, requests and downloads. Already set up on another phone? Restore a backup in Settings.",
+            color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
+        )
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(Palette.Accent)
+                .clickable { nav.open(Route.EditService(null)) }.padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.Add, null, tint = Palette.OnAccent)
+            Spacer(Modifier.width(6.dp))
+            Text("Add a service", color = Palette.OnAccent, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
