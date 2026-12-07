@@ -67,6 +67,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
     val torrents by vm.torrents.collectAsState()
     val pendingRequests = requests.filter { it.pending }
     val jelly by vm.jelly.collectAsState()
+    val update by vm.update.collectAsState()
     val watching = jelly?.watching.orEmpty()
     val upcoming = remember(calendar) { calendar.filter { it.date.isAfter(Instant.now().minusSeconds(3 * 3600)) }.take(8) }
     val shows = library.count { it.kind == Kind.TV }
@@ -161,6 +162,21 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 }
                 Stat("Films", "$films", if (missingFilms > 0) "$missingFilms missing" else "All caught up", Modifier.weight(1f)) {
                     nav.tab(Tab.Library)
+                }
+            }
+        }
+
+        update?.let { u ->
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 14.dp).glass(fill = Palette.Accent.copy(alpha = 0.16f))
+                        .clickable { nav.open(Route.Settings) }.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Rudder ${u.version} is available", color = Palette.Text, fontWeight = FontWeight.SemiBold)
+                        Text("Tap to update in Settings", color = Palette.Dim, fontSize = 13.sp)
+                    }
                 }
             }
         }

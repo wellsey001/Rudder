@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Rudder</string>
+    <string name="widget_downloads">Downloads: speeds and progress</string>
+    <string name="widget_upcoming">Coming up: next episodes and films</string>
+    <string name="widget_server">Server: Unraid and who\'s watching</string>
 </resources>

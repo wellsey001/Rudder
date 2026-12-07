@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import com.wellsey.rudder.data.Reach
 import com.wellsey.rudder.data.ServiceStore
+import com.wellsey.rudder.notify.DownloadAlerts
 import com.wellsey.rudder.notify.RequestAlerts
 import com.wellsey.rudder.ui.theme.Looks
 
@@ -14,6 +15,7 @@ class RudderApp : Application() {
         ServiceStore.init(this)
         Looks.init(this)
         RequestAlerts.createChannel(this)
+        DownloadAlerts.createChannel(this)
         RequestAlerts.schedule(this)
         // When you switch between Wi-Fi and mobile data, check again which address to use.
         try {

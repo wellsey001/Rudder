@@ -193,6 +193,25 @@ class ArrClient(private val s: ServiceConfig) {
         }
     }
 
+    /** What's been imported (downloaded and ready to watch) since [since], as readable titles. */
+    suspend fun imported(since: Instant): List<String> {
+        val extra = if (tv) "&includeSeries=true&includeEpisode=true" else "&includeMovie=true"
+        val a = JSONArray(call("GET", "/api/v3/history/since?date=$since&eventType=3$extra"))
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .filter { it.optString("eventType") == "downloadFolderImported" }
+            .map { o ->
+                if (tv) {
+                    val ep = o.optJSONObject("episode")
+                    val show = o.optJSONObject("series")?.optString("title") ?: o.optString("sourceTitle")
+                    if (ep != null) "%s S%02dE%02d · %s".format(show, ep.optInt("seasonNumber"), ep.optInt("episodeNumber"), ep.optString("title")) else show
+                } else {
+                    val m = o.optJSONObject("movie")
+                    m?.let { "${it.optString("title")} (${it.optInt("year")})" } ?: o.optString("sourceTitle")
+                }
+            }
+            .distinct()
+    }
+
     suspend fun removeFromQueue(id: Int, blocklist: Boolean) {
         call("DELETE", "/api/v3/queue/$id?removeFromClient=true&blocklist=$blocklist")
     }

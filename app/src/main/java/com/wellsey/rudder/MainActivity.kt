@@ -48,10 +48,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.refreshAll()
+        vm.checkForUpdateQuietly()
         // Ask once for notifications, as soon as there's a Seerr to be notified about.
         val prefs = getSharedPreferences("look", MODE_PRIVATE)
         if (Build.VERSION.SDK_INT >= 33 &&
-            ServiceStore.services.value.any { it.type == ServiceType.SEERR } &&
+            ServiceStore.services.value.isNotEmpty() &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             !prefs.getBoolean("asked_notifications", false)
         ) {

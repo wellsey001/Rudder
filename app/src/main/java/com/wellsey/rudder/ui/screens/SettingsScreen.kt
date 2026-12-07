@@ -61,7 +61,9 @@ import com.wellsey.rudder.data.Reach
 import com.wellsey.rudder.data.ServiceConfig
 import com.wellsey.rudder.data.ServiceStore
 import com.wellsey.rudder.data.ServiceType
+import com.wellsey.rudder.notify.DownloadAlerts
 import com.wellsey.rudder.notify.RequestAlerts
+import com.wellsey.rudder.data.Updates
 import com.wellsey.rudder.ui.RudderViewModel
 import com.wellsey.rudder.ui.components.GlassBackground
 import com.wellsey.rudder.ui.components.Palette
@@ -163,6 +165,32 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
             }
         }
 
+        item {
+            val hasArr = services.any { it.type.isArr }
+            val hasQbit = services.any { it.type == ServiceType.QBITTORRENT }
+            var ready by remember { mutableStateOf(DownloadAlerts.readyEnabled(ctx)) }
+            var torrent by remember { mutableStateOf(DownloadAlerts.torrentEnabled(ctx)) }
+            Column(Modifier.padding(top = 10.dp)) {
+                ToggleRow(
+                    "Ready to watch",
+                    if (hasArr) "When Sonarr or Radarr finishes importing a new episode or film" else "Add Sonarr or Radarr to use this",
+                    ready && hasArr, hasArr
+                ) {
+                    ready = it
+                    DownloadAlerts.setReady(ctx, it)
+                }
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    "qBittorrent download finished",
+                    if (hasQbit) "Every finished torrent, including ones not from Sonarr or Radarr" else "Add qBittorrent to use this",
+                    torrent && hasQbit, hasQbit
+                ) {
+                    torrent = it
+                    DownloadAlerts.setTorrent(ctx, it)
+                }
+            }
+        }
+
         item { SectionHeader("Look") }
         item {
             Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
@@ -184,17 +212,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
         }
 
         item { SectionHeader("About") }
-        item {
-            Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
-                Text("Rudder", color = Palette.Text, fontWeight = FontWeight.SemiBold)
-                val version = try {
-                    ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
-                } catch (e: Exception) {
-                    null
-                }
-                Text("Version ${version ?: "?"} · Steer your self-hosted media", color = Palette.Dim, fontSize = 13.sp)
-            }
-        }
+        item { UpdateCard(vm) }
     }
     }
 }
@@ -357,3 +375,83 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
     }
 }
 
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().glass().clickable(enabled = enabled) { onChange(!checked) }.padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Palette.Text, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Palette.Dim, fontSize = 13.sp)
+        }
+        Switch(
+            checked = checked, enabled = enabled, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = Palette.Accent, checkedThumbColor = Palette.OnAccent, checkedBorderColor = Color.Transparent)
+        )
+    }
+}
+
+/** Version info and "Check for updates": finds a newer release on GitHub, downloads it and opens the installer. */
+@Composable
+fun UpdateCard(vm: RudderViewModel) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current = remember { Updates.current(ctx) }
+    val found by vm.update.collectAsState()
+    var checking by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+
+    Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+        Text("Rudder", color = Palette.Text, fontWeight = FontWeight.SemiBold)
+        Text("Version $current · Steer your self-hosted media", color = Palette.Dim, fontSize = 13.sp)
+        val r = found
+        if (r != null) {
+            Text("Version ${r.version} is available", color = Palette.Accent, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+            if (r.notes.isNotBlank()) Text(r.notes.take(300), color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+            progress?.let {
+                com.wellsey.rudder.ui.components.Progress(it, Modifier.padding(top = 10.dp))
+                Text("Downloading… ${(it * 100).toInt()}%", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        message?.let { Text(it, color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (r == null) {
+                Pill(if (checking) "Checking…" else "Check for updates", true) {
+                    if (checking) return@Pill
+                    checking = true
+                    message = null
+                    scope.launch {
+                        message = try {
+                            val latest = Updates.latest()
+                            if (Updates.newer(latest.version, current)) {
+                                vm.setUpdate(latest)
+                                null
+                            } else "You're up to date"
+                        } catch (e: Exception) {
+                            Http.friendly(e)
+                        }
+                        checking = false
+                    }
+                }
+            } else if (progress == null) {
+                Pill("Download and install", true) {
+                    if (!Updates.canInstall(ctx)) {
+                        message = "Allow Rudder to install updates, then tap again."
+                        Updates.allowInstalls(ctx)
+                        return@Pill
+                    }
+                    progress = 0f
+                    message = null
+                    scope.launch {
+                        val err = Updates.downloadAndInstall(ctx, r) { progress = it }
+                        progress = null
+                        message = err ?: "Follow Android's prompt to install. Rudder will restart on the new version."
+                    }
+                }
+            }
+        }
+    }
+}

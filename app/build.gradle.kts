@@ -80,6 +80,9 @@ dependencies {
     // Background check for new Seerr requests
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
+    // Home-screen widgets
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+
     // Posters and fanart
     implementation("io.coil-kt:coil-compose:2.7.0")
 }

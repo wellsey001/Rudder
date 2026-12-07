@@ -17,6 +17,9 @@ import com.wellsey.rudder.data.ServiceStore
 import com.wellsey.rudder.data.ServiceType
 import com.wellsey.rudder.data.Torrent
 import com.wellsey.rudder.data.Transfer
+import com.wellsey.rudder.data.Updates
+import com.wellsey.rudder.widget.WidgetData
+import kotlinx.coroutines.delay
 import com.wellsey.rudder.data.JellyStats
 import com.wellsey.rudder.data.JellystatClient
 import com.wellsey.rudder.data.UnraidClient
@@ -108,6 +111,39 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             _calendar.value = cal.awaitAll().flatten().sortedBy { it.date }
             _queue.value = q.awaitAll().flatten()
             _loading.value = false
+            saveWidgets()
+        }
+    }
+
+    private val _update = MutableStateFlow<Updates.Release?>(null)
+    /** A newer Rudder on GitHub, if there is one. */
+    val update: StateFlow<Updates.Release?> = _update
+    private var lastUpdateCheck = 0L
+
+    /** Checks GitHub at most every 6 hours while the app is open. */
+    fun checkForUpdateQuietly() {
+        if (System.currentTimeMillis() - lastUpdateCheck < 6 * 3600_000L) return
+        lastUpdateCheck = System.currentTimeMillis()
+        viewModelScope.launch {
+            runCatching { Updates.latest() }.getOrNull()?.let { r ->
+                _update.value = r.takeIf { Updates.newer(it.version, Updates.current(getApplication())) }
+            }
+        }
+    }
+
+    fun setUpdate(r: Updates.Release?) {
+        _update.value = r
+    }
+
+    private fun saveWidgets() {
+        viewModelScope.launch {
+            delay(1500) // let the server and torrent refreshes land first
+            runCatching {
+                WidgetData.save(
+                    getApplication(), _torrents.value, _transfer.value, _queue.value, _calendar.value,
+                    _unraid.value, _jelly.value?.watching?.size
+                )
+            }
         }
     }
 

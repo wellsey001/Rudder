@@ -34,6 +34,9 @@ Rudder is one app for Sonarr, Radarr and the rest of your stack, with a native f
 | **Request notifications** | Rudder checks Seerr in the background about every 15 minutes and notifies you of new requests, with the poster and **Approve** / **Decline** buttons. |
 | **qBittorrent** | Live speeds every 3 seconds, slow-mode toggle, and every torrent with progress, speed, ETA and ratio. Pause, resume or delete (optionally with files). Filter by Downloading, Seeding or Paused. |
 | **Server** | **Unraid:** server name, version, uptime, CPU and memory, array state and storage, parity check progress, and every disk with health, temperature, usage and spin-down. Docker containers with start / stop switches, update badges and tap-to-open web UI. **Jellystat:** who's watching now (with progress, device, transcoding), top films and shows, most active users, and recently watched. |
+| **Widgets** | Three home-screen widgets: **Downloads** (speeds and progress), **Coming up** (next episodes and films) and **Server** (Unraid storage, containers and who's watching). They refresh with the 15-minute background check and whenever you open Rudder. |
+| **Ready to watch** | A notification when Sonarr or Radarr imports a new episode or film. You can also turn on notifications for every finished qBittorrent download. |
+| **Updates** | Settings → About → **Check for updates** finds a newer release here on GitHub, downloads it and opens Android's installer. Rudder also checks quietly when you open it and shows a card on Home. |
 | **Calendar** | Upcoming episodes and releases for the next two weeks, marked Got it, Missing or Upcoming. |
 | **Downloads** | Sonarr and Radarr's queue (live every 5 seconds, with remove / blocklist) and qBittorrent, side by side. |
 | **Home and away** | Rudder uses your home address when it answers and switches to the away address when it doesn't. It checks again whenever you change network. |

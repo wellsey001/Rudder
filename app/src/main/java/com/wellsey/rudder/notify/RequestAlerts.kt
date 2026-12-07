@@ -65,8 +65,8 @@ object RequestAlerts {
     /** Starts or stops the background check, depending on whether there's a Seerr service and alerts are on. */
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
-        val hasSeerr = ServiceStore.services.value.any { it.type == ServiceType.SEERR }
-        if (!hasSeerr || !enabled(ctx)) {
+        // One background check runs for everything: requests, "ready to watch" and widgets.
+        if (ServiceStore.services.value.isEmpty()) {
             wm.cancelUniqueWork(WORK)
             return
         }
@@ -195,7 +195,10 @@ object RequestAlerts {
 class RequestWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         ServiceStore.init(applicationContext)
-        if (RequestAlerts.enabled(applicationContext)) RequestAlerts.check(applicationContext)
+        val ctx = applicationContext
+        if (RequestAlerts.enabled(ctx)) runCatching { RequestAlerts.check(ctx) }
+        runCatching { DownloadAlerts.check(ctx) }
+        runCatching { com.wellsey.rudder.widget.WidgetData.refresh(ctx) }
         return Result.success()
     }
 }
