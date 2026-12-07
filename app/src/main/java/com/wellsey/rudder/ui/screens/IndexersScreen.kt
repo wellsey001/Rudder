@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -158,7 +159,7 @@ fun IndexersScreen(vm: RudderViewModel) {
                 SectionHeader("Your indexers", Modifier.weight(1f))
                 Text(
                     if (testing) "Testing…" else "Test all", color = Palette.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 12.dp).clickable(enabled = !testing) {
+                    modifier = Modifier.press(enabled = !testing) {
                         testing = true
                         scope.launch {
                             val s = vm.prowlarrService()
@@ -175,7 +176,7 @@ fun IndexersScreen(vm: RudderViewModel) {
                             testing = false
                             vm.refreshIndexers()
                         }
-                    }
+                    }.padding(top = 12.dp)
                 )
             }
             if (indexers == null && error == null) {

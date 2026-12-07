@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -258,13 +259,13 @@ private fun DockerSection(vm: RudderViewModel, containers: List<Container>) {
         }
         shown.forEach { c ->
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp).glass()
-                    .clickable(enabled = c.webUi != null && c.running) {
+                Modifier.press(enabled = c.webUi != null && c.running) {
                         try {
                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(c.webUi)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         } catch (_: Exception) {
                         }
-                    }
+                    }.fillMaxWidth().padding(bottom = 8.dp).glass()
+                    
                     .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

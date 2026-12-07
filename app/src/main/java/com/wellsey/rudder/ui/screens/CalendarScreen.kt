@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -167,11 +168,11 @@ fun MonthCalendarScreen(vm: RudderViewModel, nav: Nav, showBack: Boolean) {
 @Composable
 private fun DayCell(d: LocalDate, items: List<CalItem>, inMonth: Boolean, selected: Boolean, isToday: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    var m = modifier.height(48.dp).clip(shape)
+    var m = modifier.press(onClick = onClick).height(48.dp).clip(shape)
     if (selected) m = m.background(Palette.Accent)
     if (isToday && !selected) m = m.border(2.dp, Palette.Accent, shape)
     Column(
-        m.clickable(onClick = onClick).semantics {
+        m.semantics {
             contentDescription = d.format(DateTimeFormatter.ofPattern("d MMMM", Locale.UK)) +
                 if (items.isNotEmpty()) ", ${items.size} ${if (items.size == 1) "release" else "releases"}" else ""
         },
@@ -217,7 +218,7 @@ private fun DayRow(c: CalItem, today: LocalDate, onClick: () -> Unit) {
         c.kind == Kind.TV -> Fmt.time(c.date) to Palette.Dim
         else -> "Coming" to Palette.Dim
     }
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.press(onClick = onClick).fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Poster(c.poster, Modifier.width(40.dp).height(60.dp), corner = 8.dp)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

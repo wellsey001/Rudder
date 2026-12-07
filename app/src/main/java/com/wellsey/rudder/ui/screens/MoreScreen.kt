@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -153,7 +155,7 @@ internal fun destination(t: ServiceType): Tab = when (t) {
 
 /** The menu that slides in from the left: every service, and where it lives in Rudder. */
 @Composable
-fun ServicesDrawer(vm: RudderViewModel, onPick: (Tab) -> Unit, onOpen: (Route) -> Unit, onClose: () -> Unit) {
+fun ServicesDrawer(vm: RudderViewModel, wave: Int, onPick: (Tab) -> Unit, onOpen: (Route) -> Unit, onClose: () -> Unit) {
     val services by vm.services.collectAsState()
     val lines = rememberLines(vm)
     val healthy = services.count { lines.service(it).level == Level.Good }
@@ -172,16 +174,16 @@ fun ServicesDrawer(vm: RudderViewModel, onPick: (Tab) -> Unit, onOpen: (Route) -
                 color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp)
             )
             LazyColumn(Modifier.weight(1f)) {
-                items(services, key = { it.id }) { s ->
+                itemsIndexed(services, key = { _, s -> s.id }) { i, s ->
                     val line = lines.service(s)
-                    MenuRow(s.type, s.name, line.text, line.level) {
+                    MenuRow(s.type, s.name, line.text, line.level, wave, 120L + i * 90L) {
                         onPick(destination(s.type))
                     }
                 }
             }
             HorizontalDivider(color = Palette.Wash.copy(alpha = 0.10f))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpen(Route.EditService(null)) }.padding(12.dp),
+                Modifier.press { onOpen(Route.EditService(null)) }.fillMaxWidth().clip(RoundedCornerShape(14.dp)).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.Add, null, tint = Palette.Accent)
@@ -189,7 +191,7 @@ fun ServicesDrawer(vm: RudderViewModel, onPick: (Tab) -> Unit, onOpen: (Route) -
                 Text("Add a service", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpen(Route.Settings) }.padding(12.dp),
+                Modifier.press { onOpen(Route.Settings) }.fillMaxWidth().clip(RoundedCornerShape(14.dp)).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.Settings, null, tint = Palette.Dim)
@@ -201,12 +203,12 @@ fun ServicesDrawer(vm: RudderViewModel, onPick: (Tab) -> Unit, onOpen: (Route) -
 }
 
 @Composable
-private fun MenuRow(type: ServiceType, title: String, subtitle: String, level: Level, onClick: () -> Unit) {
+private fun MenuRow(type: ServiceType, title: String, subtitle: String, level: Level, wave: Int, delayMs: Long, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp),
+        Modifier.press(onClick = onClick).fillMaxWidth().clip(RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Mascot(type, 46.dp)
+        Mascot(type, 46.dp, wave, delayMs)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -253,7 +255,7 @@ fun MoreScreen(vm: RudderViewModel, nav: Nav) {
 
 @Composable
 private fun MoreRow(icon: ImageVector, title: String, subtitle: String, level: Level, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.press(onClick = onClick).fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
             Icon(icon, null, tint = Palette.Accent, modifier = Modifier.size(22.dp))
         }

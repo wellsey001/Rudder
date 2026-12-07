@@ -41,6 +41,10 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -178,8 +182,8 @@ fun Pill(text: String, on: Boolean, onClick: () -> Unit) {
         text,
         color = if (on) Palette.OnAccent else Palette.Text,
         fontSize = 13.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Palette.Accent else Palette.Wash.copy(alpha = 0.08f))
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)
+        modifier = Modifier.press(onClick = onClick).clip(RoundedCornerShape(50)).background(if (on) Palette.Accent else Palette.Wash.copy(alpha = 0.08f))
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     )
 }
 
@@ -203,7 +207,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() })
             )
         }
-        if (value.isNotEmpty()) Icon(Icons.Rounded.Close, "Clear", tint = Palette.Faint, modifier = Modifier.size(20.dp).clickable { onChange("") })
+        if (value.isNotEmpty()) Icon(Icons.Rounded.Close, "Clear", tint = Palette.Faint, modifier = Modifier.press { onChange("") }.size(20.dp))
     }
 }
 
@@ -213,4 +217,22 @@ fun Progress(value: Float, modifier: Modifier = Modifier, colour: Color = Palett
     Box(modifier.fillMaxWidth().clip(CircleShape).background(Palette.Wash.copy(alpha = 0.10f))) {
         Box(Modifier.fillMaxWidth(value.coerceIn(0f, 1f)).clip(CircleShape).background(colour).padding(vertical = 2.dp))
     }
+}
+
+/**
+ * Makes something tappable with a little squash: it shrinks and dims while pressed, then springs
+ * back. Put it first in the chain so the whole thing (background, border and all) moves together.
+ */
+fun Modifier.press(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed && enabled) 0.94f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 700f), label = "press"
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        alpha = if (pressed && enabled) 0.88f else 1f
+    }.clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
 }

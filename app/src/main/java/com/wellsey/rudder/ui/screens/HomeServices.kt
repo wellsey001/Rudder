@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.Image
@@ -28,6 +29,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,9 +79,36 @@ fun mascotName(t: ServiceType): String = when (t) {
 
 /** A mascot on a soft circle of its service's colour. */
 @Composable
-fun Mascot(t: ServiceType, size: Dp = 44.dp) {
+fun Mascot(t: ServiceType, size: Dp = 44.dp, wave: Int = 0, delayMs: Long = 0) {
+    // Each time [wave] goes up, the mascot hops and rocks side to side: a little hello.
+    val rock = remember { androidx.compose.animation.core.Animatable(0f) }
+    val hop = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(wave) {
+        if (wave == 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(delayMs)
+        kotlinx.coroutines.coroutineScope {
+            launch {
+                hop.animateTo(-1f, androidx.compose.animation.core.tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                hop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 500f))
+            }
+            launch {
+                repeat(2) {
+                    rock.animateTo(16f, androidx.compose.animation.core.tween(130))
+                    rock.animateTo(-12f, androidx.compose.animation.core.tween(150))
+                }
+                rock.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 400f))
+            }
+        }
+    }
     Box(Modifier.size(size).clip(CircleShape).background(Color(t.colour).copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-        Image(painterResource(mascotRes(t)), mascotName(t), Modifier.size(size * 0.92f))
+        Image(
+            painterResource(mascotRes(t)), mascotName(t),
+            Modifier.size(size * 0.92f).graphicsLayer {
+                rotationZ = rock.value
+                translationY = hop.value * size.toPx() * 0.12f
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.85f)
+            }
+        )
     }
 }
 
@@ -213,7 +244,7 @@ fun HomeServiceCards(vm: RudderViewModel, nav: Nav, editing: Boolean, onDoneEdit
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { s ->
                     val c = cardFor(vm, s)
-                    Column(Modifier.weight(1f).glass().clickable { nav.tab(destination(s.type)) }.padding(14.dp)) {
+                    Column(Modifier.press { nav.tab(destination(s.type)) }.weight(1f).glass().padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Mascot(s.type, 40.dp)
                             Spacer(Modifier.width(10.dp))

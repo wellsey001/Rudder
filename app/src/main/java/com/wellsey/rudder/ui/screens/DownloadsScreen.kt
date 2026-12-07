@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -169,7 +170,7 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
             text = {
                 Column {
                     Text(t.name, color = Palette.Dim, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { deleteFiles = !deleteFiles }) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.press { deleteFiles = !deleteFiles }) {
                         Checkbox(checked = deleteFiles, onCheckedChange = { deleteFiles = it })
                         Text("Also delete the downloaded files")
                     }

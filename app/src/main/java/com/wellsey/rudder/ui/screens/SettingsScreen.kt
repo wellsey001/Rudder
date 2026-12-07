@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -120,7 +121,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 else -> st.error ?: "Offline"
             }
             Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp).glass().clickable { nav.open(Route.EditService(s.id)) }.padding(12.dp),
+                Modifier.press { nav.open(Route.EditService(s.id)) }.fillMaxWidth().padding(bottom = 8.dp).glass().padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ServiceBadge(s.type)
@@ -134,7 +135,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
         }
         item {
             Row(
-                Modifier.fillMaxWidth().glass().clickable { nav.open(Route.EditService(null)) }.padding(14.dp),
+                Modifier.press { nav.open(Route.EditService(null)) }.fillMaxWidth().glass().padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.Add, null, tint = Palette.Accent)
@@ -146,10 +147,10 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
         item { SectionHeader("Notifications") }
         item {
             Row(
-                Modifier.fillMaxWidth().glass().clickable(enabled = hasSeerr) {
+                Modifier.press(enabled = hasSeerr) {
                     alerts = !alerts
                     RequestAlerts.setEnabled(ctx, alerts)
-                }.padding(16.dp),
+                }.fillMaxWidth().glass().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -208,9 +209,9 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Accent.entries.forEach { a ->
                         Box(
-                            Modifier.size(36.dp).clip(CircleShape).background(Color(a.dark))
+                            Modifier.press { Looks.setAccent(a) }.size(36.dp).clip(CircleShape).background(Color(a.dark))
                                 .border(if (a == accent) 3.dp else 0.dp, Palette.Text, CircleShape)
-                                .clickable { Looks.setAccent(a) }
+                                
                         )
                     }
                 }
@@ -269,15 +270,15 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ServiceType.entries.forEach { st ->
                             Column(
-                                Modifier.width(100.dp).glass().alpha(if (st.ready) 1f else 0.55f)
-                                    .clickable {
+                                Modifier.press {
                                         if (st.ready) {
                                             type = st
                                             if (name.isBlank()) name = st.label
                                         } else {
                                             Toast.makeText(ctx, "${st.label} support is coming in a later update", Toast.LENGTH_SHORT).show()
                                         }
-                                    }
+                                    }.width(100.dp).glass().alpha(if (st.ready) 1f else 0.55f)
+                                    
                                     .padding(vertical = 14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
@@ -344,7 +345,7 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                     Text(
                         if (testing) "Testing…" else "Test connection",
                         color = Palette.Text, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.glass(RoundedCornerShape(50)).clickable(enabled = !testing) {
+                        modifier = Modifier.press(enabled = !testing) {
                             val d = draft(t)
                             testing = true
                             results = emptyList()
@@ -356,11 +357,11 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                                 }
                                 testing = false
                             }
-                        }.padding(horizontal = 18.dp, vertical = 12.dp)
+                        }.glass(RoundedCornerShape(50)).padding(horizontal = 18.dp, vertical = 12.dp)
                     )
                     Text(
                         "Save", color = Palette.OnAccent, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Palette.Accent).clickable {
+                        modifier = Modifier.press {
                             val d = draft(t)
                             when {
                                 d.localUrl.isBlank() && d.remoteUrl.isBlank() -> Toast.makeText(ctx, "Add a home or away address", Toast.LENGTH_SHORT).show()
@@ -371,7 +372,7 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                                     nav.back()
                                 }
                             }
-                        }.padding(horizontal = 24.dp, vertical = 12.dp)
+                        }.clip(RoundedCornerShape(50)).background(Palette.Accent).padding(horizontal = 24.dp, vertical = 12.dp)
                     )
                     if (testing) CircularProgressIndicator(Modifier.size(24.dp).align(Alignment.CenterVertically), color = Palette.Accent, strokeWidth = 2.dp)
                 }
@@ -406,7 +407,7 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
 @Composable
 private fun ToggleRow(title: String, subtitle: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().glass().clickable(enabled = enabled) { onChange(!checked) }.padding(16.dp),
+        Modifier.press(enabled = enabled) { onChange(!checked) }.fillMaxWidth().glass().padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {

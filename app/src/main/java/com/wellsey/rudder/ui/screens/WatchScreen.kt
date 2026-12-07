@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -154,10 +155,10 @@ fun WatchScreen(vm: RudderViewModel) {
                     if (devices.isEmpty()) Text("Open Jellyfin on your TV or another device first, then it'll show up here.")
                     devices.forEach { s ->
                         Row(
-                            Modifier.fillMaxWidth().clickable {
+                            Modifier.press {
                                 playItem = null
                                 vm.jellyfinAct({ err -> toast(err ?: "Playing on ${s.device}") }) { it.play(s.id, item.id) }
-                            }.padding(vertical = 12.dp),
+                            }.fillMaxWidth().padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Rounded.Tv, null, tint = Palette.Accent)
@@ -211,8 +212,8 @@ private fun SessionCard(s: JSession, onCommand: (String) -> Unit) {
 @Composable
 private fun Remote(icon: ImageVector, label: String, big: Boolean = false, onClick: () -> Unit) {
     Box(
-        Modifier.size(if (big) 48.dp else 40.dp).clip(CircleShape)
-            .background(if (big) Palette.Accent else Palette.Wash.copy(alpha = 0.08f)).clickable(onClick = onClick),
+        Modifier.press(onClick = onClick).size(if (big) 48.dp else 40.dp).clip(CircleShape)
+            .background(if (big) Palette.Accent else Palette.Wash.copy(alpha = 0.08f)),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, label, tint = if (big) Palette.OnAccent else Palette.Text, modifier = Modifier.size(if (big) 26.dp else 22.dp))
@@ -223,7 +224,7 @@ private fun Remote(icon: ImageVector, label: String, big: Boolean = false, onCli
 private fun ItemRow(items: List<JItem>, onClick: (JItem) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(items, key = { it.id }) { i ->
-            Column(Modifier.width(112.dp).clickable { onClick(i) }) {
+            Column(Modifier.press { onClick(i) }.width(112.dp)) {
                 Poster(i.image, Modifier.width(112.dp).height(168.dp))
                 i.progress?.let { Progress(it, Modifier.padding(top = 6.dp)) }
                 Text(i.series ?: i.name, color = Palette.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))

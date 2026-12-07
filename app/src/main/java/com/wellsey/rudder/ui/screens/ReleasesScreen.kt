@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -106,7 +107,7 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
                     if (rejectedCount > 0) {
                         Text(
                             if (showRejected) "Hide rejected" else "Show rejected", color = Palette.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp).clickable { showRejected = !showRejected }
+                            modifier = Modifier.press { showRejected = !showRejected }.padding(top = 4.dp, bottom = 10.dp)
                         )
                     } else Box(Modifier.padding(bottom = 10.dp))
                     if (all.isEmpty()) Hint("Nothing found. Your indexers may not have this yet.")
@@ -153,7 +154,7 @@ fun GrabDialog(rel: Release, onDismiss: () -> Unit, onGrab: () -> Unit) {
 @Composable
 fun ReleaseRow(rel: Release, grabbed: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).glass().clickable(onClick = onClick).padding(14.dp)
+        Modifier.press(onClick = onClick).fillMaxWidth().padding(bottom = 8.dp).glass().padding(14.dp)
             .alpha(if (rel.rejected) 0.6f else 1f)
     ) {
         Text(rel.title, color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 3)

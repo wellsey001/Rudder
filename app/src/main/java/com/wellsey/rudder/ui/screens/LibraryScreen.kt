@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -101,7 +102,7 @@ fun LibraryScreen(vm: RudderViewModel, nav: Nav, kind: Kind) {
 
 @Composable
 private fun PosterTile(m: Media, onClick: () -> Unit) {
-    Column(Modifier.clickable(onClick = onClick)) {
+    Column(Modifier.press(onClick = onClick)) {
         Box {
             Poster(m.poster, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
             val badge = when {

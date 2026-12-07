@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -173,8 +174,8 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
             if (m.kind == Kind.TV) {
                 items(m.seasons.sortedByDescending { it.number }, key = { "s" + it.number }) { s ->
                     Row(
-                        Modifier.padding(horizontal = 20.dp).offset(y = (-54).dp).fillMaxWidth().padding(bottom = 8.dp).glass()
-                            .clickable { nav.open(Route.Season(m.key, s.number)) }.padding(14.dp),
+                        Modifier.press { nav.open(Route.Season(m.key, s.number)) }.padding(horizontal = 20.dp).offset(y = (-54).dp).fillMaxWidth().padding(bottom = 8.dp).glass()
+                            .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -198,7 +199,7 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
             onDismissRequest = { confirmDelete = false },
             title = { Text("Remove ${m?.title ?: ""}?") },
             text = {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { deleteFiles = !deleteFiles }) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.press { deleteFiles = !deleteFiles }) {
                     Checkbox(checked = deleteFiles, onCheckedChange = { deleteFiles = it })
                     Text("Also delete the files from disk")
                 }
@@ -223,9 +224,9 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
 @Composable
 private fun ActionPill(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.clip(RoundedCornerShape(50))
+        modifier.press(onClick = onClick).clip(RoundedCornerShape(50))
             .background(if (on) Palette.Accent else Palette.Wash.copy(alpha = 0.08f))
-            .clickable(onClick = onClick).padding(vertical = 12.dp),
+            .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

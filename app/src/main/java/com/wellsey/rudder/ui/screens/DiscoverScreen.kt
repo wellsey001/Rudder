@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -135,7 +136,7 @@ fun DiscoverPage(vm: RudderViewModel, nav: Nav, toRequests: () -> Unit) {
 
 @Composable
 private fun MediaTile(m: SeerrMedia, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clickable(onClick = onClick)) {
+    Column(modifier.press(onClick = onClick)) {
         Box {
             Poster(m.poster, Modifier.fillMaxWidth().height(168.dp))
             m.statusLabel?.let { StatusChip(m, Modifier.padding(6.dp)) }
@@ -224,16 +225,16 @@ fun SeerrItemScreen(vm: RudderViewModel, serviceId: String, media: SeerrMedia, n
                         Text(
                             if (busy) "Requesting…" else "Request",
                             color = Palette.OnAccent, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(50))
-                                .background(if (ready) Palette.Accent else Palette.Accent.copy(alpha = 0.4f))
-                                .clickable(enabled = ready) {
+                            modifier = Modifier.press(enabled = ready) {
                                     busy = true
                                     vm.seerrAct(serviceId, { err ->
                                         busy = false
                                         if (err == null) m = m.copy(status = 3)
                                         Toast.makeText(ctx, err ?: "Requested ${m.title}", Toast.LENGTH_SHORT).show()
                                     }) { it.request(m, picked.sorted()) }
-                                }.padding(vertical = 14.dp),
+                                }.padding(top = 22.dp).fillMaxWidth().clip(RoundedCornerShape(50))
+                                .background(if (ready) Palette.Accent else Palette.Accent.copy(alpha = 0.4f))
+                                .padding(vertical = 14.dp),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     } else {

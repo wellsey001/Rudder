@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
@@ -46,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -160,6 +162,9 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
     var stack by remember { mutableStateOf(listOf<Route>()) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    // Goes up each time the services menu opens, so the mascots wave hello.
+    var waves by remember { mutableIntStateOf(0) }
+    LaunchedEffect(drawer.targetValue) { if (drawer.targetValue == DrawerValue.Open) waves++ }
     val nav = remember {
         Nav(
             open = { stack = stack + it },
@@ -189,7 +194,7 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
             scrimColor = Color.Black.copy(alpha = 0.55f),
             drawerContent = {
                 ServicesDrawer(
-                    vm,
+                    vm, waves,
                     onPick = { t -> tab = t; scope.launch { drawer.close() } },
                     onOpen = { r -> stack = stack + r; scope.launch { drawer.close() } },
                     onClose = { scope.launch { drawer.close() } },
@@ -247,7 +252,7 @@ private fun BottomBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, m
                 val on = t == selected
                 val fg by animateColorAsState(if (on) Palette.Accent else Palette.Dim, label = "tf")
                 Column(
-                    Modifier.weight(1f).height(56.dp).clickable { onSelect(t) },
+                    Modifier.press { onSelect(t) }.weight(1f).height(56.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {

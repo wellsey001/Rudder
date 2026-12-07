@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -101,8 +102,8 @@ fun AddScreen(vm: RudderViewModel, kind: Kind, nav: Nav) {
             }
             items(results) { m ->
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp).glass()
-                        .clickable { if (m.inLibrary) nav.open(Route.Detail(m.key)) else picked = m }.padding(10.dp)
+                    Modifier.press { if (m.inLibrary) nav.open(Route.Detail(m.key)) else picked = m }.fillMaxWidth().padding(bottom = 10.dp).glass()
+                        .padding(10.dp)
                 ) {
                     Poster(m.poster, Modifier.width(64.dp).height(96.dp), corner = 10.dp)
                     Spacer(Modifier.width(12.dp))
@@ -186,7 +187,7 @@ private fun AddDialog(vm: RudderViewModel, serviceId: String, m: Media, onDone: 
                         MONITOR_OPTIONS.forEach { (value, label) -> Pill(label, monitor == value) { monitor = value } }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { searchNow = !searchNow }) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.press { searchNow = !searchNow }.fillMaxWidth()) {
                     Text("Start searching straight away", color = Palette.Text, modifier = Modifier.weight(1f))
                     Switch(
                         checked = searchNow, onCheckedChange = { searchNow = it },

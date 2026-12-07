@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -106,7 +107,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 item {
                     Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(44.dp).glass(RoundedCornerShape(14.dp)).clickable { nav.menu() },
+                            Modifier.press { nav.menu() }.size(44.dp).glass(RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center
                         ) { Icon(Icons.Rounded.Menu, "Your services", tint = Palette.Text) }
                         Spacer(Modifier.width(10.dp))
@@ -118,8 +119,8 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                                     Text(
                                         f.label, color = if (on) Palette.OnAccent else Palette.Dim, fontSize = 13.sp,
                                         fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) Palette.Accent else Color.Transparent)
-                                            .clickable { filter = f }.padding(horizontal = 10.dp, vertical = 8.dp)
+                                        modifier = Modifier.press { filter = f }.clip(RoundedCornerShape(10.dp)).background(if (on) Palette.Accent else Color.Transparent)
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
                                     )
                                 }
                             }
@@ -137,9 +138,9 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 if (pending.isNotEmpty()) {
                     item {
                         Row(
-                            Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            Modifier.press { nav.tab(Tab.Requests) }.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
                                 .background(Palette.Accent.copy(alpha = 0.14f)).border(1.dp, Palette.Accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                                .clickable { nav.tab(Tab.Requests) }.padding(horizontal = 14.dp, vertical = 13.dp),
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.Accent))
@@ -156,8 +157,8 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 update?.let { u ->
                     item {
                         Row(
-                            Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
-                                .clickable { nav.open(Route.Settings) }.padding(horizontal = 14.dp, vertical = 13.dp)
+                            Modifier.press { nav.open(Route.Settings) }.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 13.dp)
                         ) {
                             Text("Rudder ${u.version} is ready to install", color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             Text("Update", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -168,8 +169,8 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 if (watching.isNotEmpty()) {
                     item {
                         Row(
-                            Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
-                                .clickable { nav.tab(if (services.any { it.type == ServiceType.JELLYFIN }) Tab.Watch else Tab.Server) }
+                            Modifier.press { nav.tab(if (services.any { it.type == ServiceType.JELLYFIN }) Tab.Watch else Tab.Server) }.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
+                                
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -189,7 +190,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Your services", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("Edit", color = Palette.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable { editCards = true })
+                        Text("Edit", color = Palette.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.press { editCards = true })
                     }
                 }
                 item { HomeServiceCards(vm, nav, editCards) { editCards = false } }
@@ -210,7 +211,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(downloading, key = { "q" + it.serviceId + it.id }) { q ->
                                 val m = library.firstOrNull { it.serviceId == q.serviceId && it.id == q.mediaId }
-                                Column(Modifier.width(112.dp).clickable { if (m != null) nav.open(Route.Detail(m.key)) else nav.tab(Tab.Downloads) }) {
+                                Column(Modifier.press { if (m != null) nav.open(Route.Detail(m.key)) else nav.tab(Tab.Downloads) }.width(112.dp)) {
                                     Box(Modifier.fillMaxWidth().height(164.dp)) {
                                         Poster(m?.poster, Modifier.fillMaxSize())
                                         if (m?.poster == null) {
@@ -245,7 +246,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 items(week, key = { "c" + it.serviceId + it.mediaId + it.detail + it.date }) { c ->
                     val d = Fmt.localDate(c.date)
                     Row(
-                        Modifier.fillMaxWidth().clickable { nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }
+                        Modifier.press { nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }.fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -278,7 +279,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
         if (services.isNotEmpty() && (hasTv || hasFilms || hasSeerr)) {
             Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 20.dp, bottom = 86.dp)) {
                 Row(
-                    Modifier.height(56.dp).clip(RoundedCornerShape(28.dp)).background(Palette.Accent).clickable { addMenu = true }
+                    Modifier.press { addMenu = true }.height(56.dp).clip(RoundedCornerShape(28.dp)).background(Palette.Accent)
                         .padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -300,7 +301,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
 private fun Heading(text: String, onSeeAll: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text("See all", color = Palette.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = onSeeAll))
+        Text("See all", color = Palette.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.press(onClick = onSeeAll))
     }
 }
 
@@ -322,8 +323,8 @@ private fun Welcome(nav: Nav) {
             modifier = Modifier.padding(top = 8.dp, bottom = 16.dp)
         )
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(Palette.Accent)
-                .clickable { nav.open(Route.EditService(null)) }.padding(horizontal = 20.dp, vertical = 12.dp),
+            Modifier.press { nav.open(Route.EditService(null)) }.clip(RoundedCornerShape(50)).background(Palette.Accent)
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(Icons.Rounded.Add, null, tint = Palette.OnAccent)

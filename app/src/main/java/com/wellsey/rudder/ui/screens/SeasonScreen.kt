@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -164,7 +165,7 @@ fun SeasonScreen(vm: RudderViewModel, key: String, season: Int, nav: Nav) {
 private fun EpisodeRow(ep: Episode, onMonitor: () -> Unit, onSearch: () -> Unit, onChoose: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).glass().clickable { open = !open }.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp)) {
+    Column(Modifier.press { open = !open }.fillMaxWidth().padding(bottom = 8.dp).glass().padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(

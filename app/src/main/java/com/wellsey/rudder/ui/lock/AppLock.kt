@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.lock
 
+import com.wellsey.rudder.ui.components.press
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.biometric.BiometricManager
@@ -146,7 +147,7 @@ fun LockScreen(onUnlock: () -> Unit) {
             Text("Rudder is locked", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(24.dp))
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(Palette.Accent).clickable(onClick = onUnlock)
+                Modifier.press(onClick = onUnlock).clip(RoundedCornerShape(50)).background(Palette.Accent)
                     .padding(horizontal = 24.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
