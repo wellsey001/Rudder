@@ -1,0 +1,236 @@
+package com.wellsey.rudder.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.wellsey.rudder.data.Kind
+import com.wellsey.rudder.ui.RudderViewModel
+import com.wellsey.rudder.ui.components.GlassBackground
+import com.wellsey.rudder.ui.components.Palette
+import com.wellsey.rudder.ui.components.Poster
+import com.wellsey.rudder.ui.components.Progress
+import com.wellsey.rudder.ui.components.SectionHeader
+import com.wellsey.rudder.ui.components.blockTouches
+import com.wellsey.rudder.ui.components.glass
+import com.wellsey.rudder.ui.theme.LocalRudder
+import com.wellsey.rudder.util.Fmt
+
+@Composable
+fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
+    val ctx = LocalContext.current
+    val library by vm.library.collectAsState()
+    val m = library.firstOrNull { it.key == key }
+    var menu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleteFiles by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val bg = LocalRudder.current.bg
+    fun toast(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show()
+
+    GlassBackground(Modifier.blockTouches()) {
+        if (m == null) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().padding(20.dp)) {
+                IconButton(onClick = nav.back) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Palette.Text) }
+                Text("Loading…", color = Palette.Dim, modifier = Modifier.padding(top = 20.dp))
+            }
+            return@GlassBackground
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
+            item {
+                Box(Modifier.fillMaxWidth().height(300.dp)) {
+                    AsyncImage(m.fanart ?: m.poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.35f to Color.Transparent, 1f to bg)
+                        )
+                    )
+                    Row(Modifier.statusBarsPadding().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = nav.back) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Color.White) }
+                        Spacer(Modifier.weight(1f))
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Remove from ${if (m.kind == Kind.TV) "Sonarr" else "Radarr"}") },
+                                    leadingIcon = { Icon(Icons.Rounded.Delete, null) },
+                                    onClick = {
+                                        menu = false
+                                        confirmDelete = true
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                Row(Modifier.padding(horizontal = 20.dp).offset(y = (-70).dp), verticalAlignment = Alignment.Bottom) {
+                    Poster(m.poster, Modifier.width(110.dp).height(165.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(m.title, color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp)
+                        val bits = listOfNotNull(
+                            m.year.takeIf { it > 0 }?.toString(),
+                            m.subtitle.ifBlank { null },
+                            m.certification.ifBlank { null },
+                            m.runtime.takeIf { it > 0 }?.let { "$it min" },
+                        )
+                        Text(bits.joinToString(" · "), color = Palette.Dim, fontSize = 13.sp)
+                        Text(m.status.replaceFirstChar { it.uppercase() }, color = Palette.Faint, fontSize = 12.sp)
+                    }
+                }
+            }
+            item {
+                Column(Modifier.padding(horizontal = 20.dp).offset(y = (-54).dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionPill(
+                            if (m.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            if (m.monitored) "Monitored" else "Not monitored", m.monitored, Modifier.weight(1f)
+                        ) {
+                            if (!busy) {
+                                busy = true
+                                vm.act(m.serviceId, { err -> busy = false; if (err != null) toast(err) }) { it.setMonitored(m, !m.monitored) }
+                            }
+                        }
+                        ActionPill(Icons.Rounded.Search, if (m.kind == Kind.TV) "Search missing" else "Search", false, Modifier.weight(1f)) {
+                            vm.act(m.serviceId, { err -> toast(err ?: "Search started") }, refresh = false) { it.search(m) }
+                        }
+                    }
+
+                    Row(Modifier.fillMaxWidth().padding(top = 16.dp).glass().padding(16.dp)) {
+                        Fact(if (m.kind == Kind.TV) "Episodes" else "File", if (m.kind == Kind.TV) "${m.have} / ${m.total}" else if (m.complete) "Downloaded" else "Missing", Modifier.weight(1f))
+                        Fact("On disk", Fmt.bytes(m.sizeOnDisk), Modifier.weight(1f))
+                        if (m.kind == Kind.TV) Fact("Seasons", "${m.seasons.count { it.number > 0 }}", Modifier.weight(1f))
+                    }
+                    if (m.kind == Kind.TV && m.total > 0) {
+                        Progress(m.have.toFloat() / m.total, Modifier.padding(top = 10.dp), if (m.complete) Palette.Green else Palette.Accent)
+                    }
+
+                    if (m.overview.isNotBlank()) {
+                        SectionHeader("Overview")
+                        Text(m.overview, color = Palette.Dim, fontSize = 15.sp, lineHeight = 22.sp)
+                    }
+                    if (m.kind == Kind.TV && m.seasons.isNotEmpty()) SectionHeader("Seasons")
+                }
+            }
+            if (m.kind == Kind.TV) {
+                items(m.seasons.sortedByDescending { it.number }, key = { "s" + it.number }) { s ->
+                    Row(
+                        Modifier.padding(horizontal = 20.dp).offset(y = (-54).dp).fillMaxWidth().padding(bottom = 8.dp).glass().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (s.number == 0) "Specials" else "Season ${s.number}", color = Palette.Text, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${s.have} of ${s.total} episodes" + if (!s.monitored) " · not monitored" else "",
+                                color = Palette.Dim, fontSize = 13.sp
+                            )
+                        }
+                        val done = s.total > 0 && s.have >= s.total
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(if (done) Palette.Green else if (s.monitored) Palette.Accent else Palette.Faint))
+                    }
+                }
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Remove ${m?.title ?: ""}?") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { deleteFiles = !deleteFiles }) {
+                    Checkbox(checked = deleteFiles, onCheckedChange = { deleteFiles = it })
+                    Text("Also delete the files from disk")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    val target = m ?: return@TextButton
+                    vm.act(target.serviceId, { err ->
+                        if (err != null) toast(err) else {
+                            toast("Removed")
+                            nav.back()
+                        }
+                    }) { it.delete(target, deleteFiles) }
+                }) { Text("Remove", color = Palette.Red) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun ActionPill(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.clip(RoundedCornerShape(50))
+            .background(if (on) Palette.Accent else Palette.Wash.copy(alpha = 0.08f))
+            .clickable(onClick = onClick).padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val c = if (on) Palette.OnAccent else Palette.Text
+        Icon(icon, null, tint = c, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = c, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun Fact(label: String, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, color = Palette.Faint, fontSize = 12.sp)
+        Text(value, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    }
+}

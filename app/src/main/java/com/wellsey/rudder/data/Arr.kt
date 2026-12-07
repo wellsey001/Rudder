@@ -1,0 +1,265 @@
+package com.wellsey.rudder.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
+enum class Kind { TV, MOVIE }
+
+data class Season(val number: Int, val monitored: Boolean, val have: Int, val total: Int)
+
+/** A show (Sonarr) or film (Radarr), in your library or from a search. */
+data class Media(
+    val serviceId: String,
+    val kind: Kind,
+    val id: Int,
+    val title: String,
+    val year: Int,
+    val overview: String,
+    val poster: String?,
+    val fanart: String?,
+    val monitored: Boolean,
+    val status: String,
+    /** Network for shows, studio for films. */
+    val subtitle: String,
+    val have: Int,
+    val total: Int,
+    val sizeOnDisk: Long,
+    val added: String,
+    val runtime: Int,
+    val certification: String,
+    val seasons: List<Season>,
+    val raw: JSONObject,
+) {
+    val key: String get() = "$serviceId:$id"
+    val inLibrary: Boolean get() = id > 0
+    val complete: Boolean get() = total > 0 && have >= total
+    val missing: Int get() = (total - have).coerceAtLeast(0)
+}
+
+data class CalItem(
+    val serviceId: String,
+    val kind: Kind,
+    val mediaId: Int,
+    val title: String,
+    val detail: String,
+    val date: Instant,
+    val poster: String?,
+    val hasFile: Boolean,
+)
+
+data class QueueItem(
+    val serviceId: String,
+    val kind: Kind,
+    val id: Int,
+    val title: String,
+    val detail: String,
+    val progress: Float,
+    val size: Long,
+    val sizeLeft: Long,
+    val timeLeft: String,
+    val status: String,
+    val problem: String?,
+    val client: String,
+)
+
+/** Talks to Sonarr or Radarr (both use the same v3 API style). */
+class ArrClient(private val s: ServiceConfig) {
+    private val tv = s.type == ServiceType.SONARR
+    private val kind = if (tv) Kind.TV else Kind.MOVIE
+    private val items = if (tv) "series" else "movie"
+
+    private suspend fun call(method: String, path: String, body: String? = null): String {
+        val base = Reach.base(s)
+        return withContext(Dispatchers.IO) {
+            try {
+                Http.request(method, base + path, s.apiKey, body)
+            } catch (e: java.io.IOException) {
+                if (e !is HttpError) Reach.forget(s.id) // try the other address next time
+                throw e
+            }
+        }
+    }
+
+    suspend fun version(): String = JSONObject(call("GET", "/api/v3/system/status")).optString("version")
+
+    suspend fun library(): List<Media> = parseList(call("GET", "/api/v3/$items")).sortedBy { sortTitle(it.title) }
+
+    suspend fun lookup(term: String): List<Media> =
+        parseList(call("GET", "/api/v3/$items/lookup?term=" + URLEncoder.encode(term, "UTF-8")))
+
+    suspend fun qualityProfiles(): List<Pair<Int, String>> = JSONArray(call("GET", "/api/v3/qualityprofile")).let { a ->
+        (0 until a.length()).map { a.getJSONObject(it) }.map { it.optInt("id") to it.optString("name") }
+    }
+
+    suspend fun rootFolders(): List<String> = JSONArray(call("GET", "/api/v3/rootfolder")).let { a ->
+        (0 until a.length()).map { a.getJSONObject(it).optString("path") }
+    }
+
+    /** [monitor] is Sonarr's choice: all, future, missing, firstSeason or none. */
+    suspend fun add(m: Media, profileId: Int, rootFolder: String, monitor: String, searchNow: Boolean) {
+        val o = JSONObject(m.raw.toString())
+            .put("qualityProfileId", profileId)
+            .put("rootFolderPath", rootFolder)
+            .put("monitored", monitor != "none")
+        if (tv) {
+            o.put("seasonFolder", true)
+            o.put("addOptions", JSONObject().put("monitor", monitor).put("searchForMissingEpisodes", searchNow))
+            // Sonarr v3 also needs a language profile; v4 doesn't have them.
+            runCatching {
+                val langs = JSONArray(call("GET", "/api/v3/languageprofile"))
+                if (langs.length() > 0) o.put("languageProfileId", langs.getJSONObject(0).optInt("id"))
+            }
+        } else {
+            o.put("minimumAvailability", "released")
+            o.put("addOptions", JSONObject().put("searchForMovie", searchNow).put("monitor", "movieOnly"))
+        }
+        call("POST", "/api/v3/$items", o.toString())
+    }
+
+    suspend fun setMonitored(m: Media, on: Boolean) {
+        call("PUT", "/api/v3/$items/${m.id}", JSONObject(m.raw.toString()).put("monitored", on).toString())
+    }
+
+    suspend fun search(m: Media) {
+        val cmd = if (tv) JSONObject().put("name", "SeriesSearch").put("seriesId", m.id)
+        else JSONObject().put("name", "MoviesSearch").put("movieIds", JSONArray().put(m.id))
+        call("POST", "/api/v3/command", cmd.toString())
+    }
+
+    suspend fun delete(m: Media, deleteFiles: Boolean) {
+        call("DELETE", "/api/v3/$items/${m.id}?deleteFiles=$deleteFiles")
+    }
+
+    suspend fun calendar(days: Long = 14): List<CalItem> {
+        val start = Instant.now().truncatedTo(ChronoUnit.DAYS).minus(1, ChronoUnit.DAYS)
+        val end = start.plus(days + 1, ChronoUnit.DAYS)
+        val extra = if (tv) "&includeSeries=true" else ""
+        val a = JSONArray(call("GET", "/api/v3/calendar?start=$start&end=$end$extra"))
+        val out = ArrayList<CalItem>()
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            if (tv) {
+                val series = o.optJSONObject("series")
+                val date = parseInstant(o.optString("airDateUtc")) ?: continue
+                out += CalItem(
+                    s.id, kind, o.optInt("seriesId"),
+                    series?.optString("title") ?: "Episode",
+                    "S%02dE%02d · %s".format(o.optInt("seasonNumber"), o.optInt("episodeNumber"), o.optString("title")),
+                    date, series?.let { image(it, "poster") }, o.optBoolean("hasFile")
+                )
+            } else {
+                listOf("inCinemas" to "In cinemas", "digitalRelease" to "Digital release", "physicalRelease" to "Physical release").forEach { (field, label) ->
+                    val d = parseInstant(o.optString(field)) ?: return@forEach
+                    if (d.isBefore(start) || d.isAfter(end)) return@forEach
+                    out += CalItem(s.id, kind, o.optInt("id"), o.optString("title"), label, d, image(o, "poster"), o.optBoolean("hasFile"))
+                }
+            }
+        }
+        return out
+    }
+
+    suspend fun queue(): List<QueueItem> {
+        val extra = if (tv) "&includeSeries=true&includeEpisode=true" else "&includeMovie=true"
+        val records = JSONObject(call("GET", "/api/v3/queue?page=1&pageSize=100$extra")).optJSONArray("records") ?: return emptyList()
+        return (0 until records.length()).map { records.getJSONObject(it) }.map { o ->
+            val size = o.optDouble("size", 0.0).toLong()
+            val left = o.optDouble("sizeleft", 0.0).toLong()
+            val title: String
+            val detail: String
+            if (tv) {
+                title = o.optJSONObject("series")?.optString("title") ?: o.optString("title")
+                val ep = o.optJSONObject("episode")
+                detail = if (ep != null) "S%02dE%02d · %s".format(ep.optInt("seasonNumber"), ep.optInt("episodeNumber"), ep.optString("title")) else o.optString("title")
+            } else {
+                title = o.optJSONObject("movie")?.optString("title") ?: o.optString("title")
+                detail = o.optString("title")
+            }
+            val messages = o.optJSONArray("statusMessages")
+            val problem = o.optString("errorMessage").ifBlank { null }
+                ?: messages?.optJSONObject(0)?.optJSONArray("messages")?.optString(0)?.ifBlank { null }
+                    ?.takeIf { o.optString("trackedDownloadStatus") == "warning" || o.optString("trackedDownloadStatus") == "error" }
+            QueueItem(
+                s.id, kind, o.optInt("id"), title, detail,
+                if (size > 0) (1f - left.toFloat() / size).coerceIn(0f, 1f) else 0f,
+                size, left, o.optString("timeleft"),
+                o.optString("trackedDownloadState").ifBlank { o.optString("status") },
+                problem, o.optString("downloadClient")
+            )
+        }
+    }
+
+    suspend fun removeFromQueue(id: Int, blocklist: Boolean) {
+        call("DELETE", "/api/v3/queue/$id?removeFromClient=true&blocklist=$blocklist")
+    }
+
+    private fun parseList(json: String): List<Media> {
+        val a = JSONArray(json)
+        return (0 until a.length()).map { parse(a.getJSONObject(it)) }
+    }
+
+    private fun parse(o: JSONObject): Media {
+        val stats = o.optJSONObject("statistics")
+        val seasons = o.optJSONArray("seasons")?.let { arr ->
+            (0 until arr.length()).map { arr.getJSONObject(it) }.map {
+                val st = it.optJSONObject("statistics")
+                Season(it.optInt("seasonNumber"), it.optBoolean("monitored"), st?.optInt("episodeFileCount") ?: 0, st?.optInt("episodeCount") ?: 0)
+            }.sortedBy { it.number }
+        } ?: emptyList()
+        return Media(
+            serviceId = s.id,
+            kind = kind,
+            id = o.optInt("id"),
+            title = o.optString("title"),
+            year = o.optInt("year"),
+            overview = o.optString("overview"),
+            poster = image(o, "poster"),
+            fanart = image(o, "fanart"),
+            monitored = o.optBoolean("monitored"),
+            status = o.optString("status"),
+            subtitle = if (tv) o.optString("network") else o.optString("studio"),
+            have = if (tv) stats?.optInt("episodeFileCount") ?: 0 else if (o.optBoolean("hasFile")) 1 else 0,
+            total = if (tv) stats?.optInt("episodeCount") ?: 0 else 1,
+            sizeOnDisk = (stats?.optLong("sizeOnDisk") ?: 0L).takeIf { it > 0 } ?: o.optLong("sizeOnDisk"),
+            added = o.optString("added"),
+            runtime = o.optInt("runtime"),
+            certification = o.optString("certification"),
+            seasons = seasons,
+            raw = o,
+        )
+    }
+
+    /** Prefers the public image link; falls back to the server's own copy. */
+    private fun image(o: JSONObject, type: String): String? {
+        val imgs = o.optJSONArray("images") ?: return null
+        for (i in 0 until imgs.length()) {
+            val im = imgs.getJSONObject(i)
+            if (im.optString("coverType") != type) continue
+            im.optString("remoteUrl").takeIf { it.startsWith("http") }?.let { return it }
+            val url = im.optString("url")
+            if (url.startsWith("http")) return url
+            val base = Reach.routes.value[s.id]?.base ?: ServiceConfig.cleanUrl(s.localUrl)
+            if (url.isNotBlank()) return base + url + (if ('?' in url) "&" else "?") + "apikey=" + s.apiKey
+        }
+        return null
+    }
+
+    companion object {
+        fun sortTitle(t: String) = t.lowercase().removePrefix("the ").removePrefix("a ")
+
+        fun parseInstant(s: String?): Instant? =
+            if (s.isNullOrBlank()) null else try {
+                Instant.parse(s)
+            } catch (e: Exception) {
+                try {
+                    java.time.LocalDate.parse(s.take(10)).atStartOfDay(java.time.ZoneOffset.UTC).toInstant()
+                } catch (e2: Exception) {
+                    null
+                }
+            }
+    }
+}

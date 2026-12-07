@@ -1,0 +1,218 @@
+package com.wellsey.rudder.ui.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.wellsey.rudder.R
+import com.wellsey.rudder.data.ServiceType
+import com.wellsey.rudder.ui.theme.LocalRudder
+
+object Palette {
+    val Green = Color(0xFF34C759)
+    val Red = Color(0xFFFF453A)
+    val Accent: Color @Composable @ReadOnlyComposable get() = LocalRudder.current.accent
+    val OnAccent: Color @Composable @ReadOnlyComposable get() = LocalRudder.current.onAccent
+    val Text: Color @Composable @ReadOnlyComposable get() = LocalRudder.current.text
+    val Dim: Color @Composable @ReadOnlyComposable get() = LocalRudder.current.dim
+    val Faint: Color @Composable @ReadOnlyComposable get() = LocalRudder.current.faint
+    val Wash: Color @Composable @ReadOnlyComposable get() = LocalRudder.current.wash
+    val Bar: Color @Composable @ReadOnlyComposable get() = LocalRudder.current.bar
+    val Bg: Color @Composable @ReadOnlyComposable get() = LocalRudder.current.bg
+    val Amber: Color @Composable @ReadOnlyComposable
+        get() = if (LocalRudder.current.isLight) Color(0xFFB45309) else Color(0xFFFFB020)
+}
+
+@Composable
+fun Modifier.glass(shape: Shape = RoundedCornerShape(22.dp), fill: Color = LocalRudder.current.card): Modifier {
+    val t = LocalRudder.current
+    return this.clip(shape).background(fill)
+        .border(1.dp, Brush.verticalGradient(listOf(t.edgeTop, t.edgeBottom)), shape)
+}
+
+fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope { while (true) awaitPointerEvent() }
+}
+
+@Composable
+fun GlassBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val theme = LocalRudder.current
+    val tr = rememberInfiniteTransition(label = "bg")
+    val p by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Reverse), label = "p")
+    Box(
+        modifier.fillMaxSize().background(theme.bg).drawBehind {
+            val w = size.width
+            val h = size.height
+            fun glow(c: Color, x: Float, y: Float, r: Float) =
+                drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), center = Offset(x, y), radius = r), r, Offset(x, y))
+            glow(theme.glows[0], w * (0.1f + 0.3f * p), h * 0.1f, w * 0.9f)
+            glow(theme.glows[1], w * (0.95f - 0.25f * p), h * 0.5f, w * 0.9f)
+            glow(theme.glows[2], w * (0.3f + 0.2f * p), h * 0.95f, w * 0.85f)
+        },
+        content = content
+    )
+}
+
+/** The wheel badge and "rudder" wordmark. */
+@Composable
+fun Wordmark(subtitle: String?, modifier: Modifier = Modifier) {
+    val t = LocalRudder.current
+    Column(modifier.padding(top = 8.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(t.accent),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painterResource(R.drawable.ic_launcher_foreground), null,
+                    Modifier.requiredSize(66.dp), colorFilter = ColorFilter.tint(t.onAccent)
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text("rudder", color = t.text, fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.2).sp)
+        }
+        if (subtitle != null) Text(subtitle, color = t.dim, fontSize = 15.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+@Composable
+fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+    Column(modifier.padding(top = 8.dp, bottom = 12.dp)) {
+        Text(title, color = Palette.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        if (subtitle != null) Text(subtitle, color = Palette.Dim, fontSize = 15.sp)
+    }
+}
+
+@Composable
+fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text.uppercase(), color = Palette.Faint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.2.sp, modifier = modifier.padding(top = 22.dp, bottom = 10.dp)
+    )
+}
+
+@Composable
+fun Hint(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().glass().padding(16.dp)) { Text(text, color = Palette.Dim, fontSize = 14.sp) }
+}
+
+fun serviceIcon(t: ServiceType): ImageVector = when (t) {
+    ServiceType.SONARR -> Icons.Rounded.Tv
+    ServiceType.RADARR -> Icons.Rounded.Movie
+    ServiceType.PROWLARR -> Icons.Rounded.Search
+    ServiceType.SEERR -> Icons.Rounded.Inbox
+    ServiceType.JELLYFIN -> Icons.Rounded.PlayCircle
+    ServiceType.UTORRENT -> Icons.Rounded.Download
+    ServiceType.UNRAID -> Icons.Rounded.Dns
+}
+
+@Composable
+fun ServiceBadge(t: ServiceType, size: Dp = 40.dp) {
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.3f)).background(Color(t.colour).copy(alpha = 0.18f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(serviceIcon(t), null, tint = Color(t.colour), modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+/** A poster from the web, with a soft placeholder while it loads. */
+@Composable
+fun Poster(url: String?, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
+    Box(modifier.clip(RoundedCornerShape(corner)).background(Palette.Wash.copy(alpha = 0.08f))) {
+        if (url != null) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
+}
+
+@Composable
+fun Pill(text: String, on: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        color = if (on) Palette.OnAccent else Palette.Text,
+        fontSize = 13.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Palette.Accent else Palette.Wash.copy(alpha = 0.08f))
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp)
+    )
+}
+
+@Composable
+fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = Palette.Faint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(placeholder, color = Palette.Faint, fontSize = 16.sp)
+            BasicTextField(
+                value = value, onValueChange = onChange, singleLine = true,
+                textStyle = TextStyle(color = Palette.Text, fontSize = 16.sp),
+                cursorBrush = SolidColor(Palette.Accent), modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (value.isNotEmpty()) Icon(Icons.Rounded.Close, "Clear", tint = Palette.Faint, modifier = Modifier.size(20.dp).clickable { onChange("") })
+    }
+}
+
+/** A thin progress bar. */
+@Composable
+fun Progress(value: Float, modifier: Modifier = Modifier, colour: Color = Palette.Accent) {
+    Box(modifier.fillMaxWidth().clip(CircleShape).background(Palette.Wash.copy(alpha = 0.10f))) {
+        Box(Modifier.fillMaxWidth(value.coerceIn(0f, 1f)).clip(CircleShape).background(colour).padding(vertical = 2.dp))
+    }
+}

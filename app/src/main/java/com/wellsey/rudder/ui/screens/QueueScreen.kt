@@ -1,0 +1,128 @@
+package com.wellsey.rudder.ui.screens
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wellsey.rudder.data.QueueItem
+import com.wellsey.rudder.ui.RudderViewModel
+import com.wellsey.rudder.ui.components.Hint
+import com.wellsey.rudder.ui.components.Palette
+import com.wellsey.rudder.ui.components.Progress
+import com.wellsey.rudder.ui.components.ScreenTitle
+import com.wellsey.rudder.ui.components.glass
+import com.wellsey.rudder.util.Fmt
+import kotlinx.coroutines.delay
+
+@Composable
+fun QueueScreen(vm: RudderViewModel) {
+    val ctx = LocalContext.current
+    val queue by vm.queue.collectAsState()
+    var removing by remember { mutableStateOf<QueueItem?>(null) }
+    var blocklist by remember { mutableStateOf(true) }
+
+    // Keep the progress live while this screen is open.
+    LaunchedEffect(Unit) {
+        while (true) {
+            vm.refreshQueue()
+            delay(5000)
+        }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = BottomBarSpace)
+    ) {
+        item {
+            ScreenTitle("Queue", if (queue.isEmpty()) "Nothing downloading" else "${queue.size} downloading")
+            if (queue.isEmpty()) Hint("When Sonarr or Radarr grab something, you'll see its progress here.")
+        }
+        items(queue, key = { it.serviceId + it.id }) { q ->
+            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).glass().padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Text(q.title, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(q.detail, color = Palette.Dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = { removing = q }) { Icon(Icons.Rounded.Close, "Remove", tint = Palette.Faint) }
+                }
+                Column(Modifier.padding(end = 10.dp)) {
+                    Spacer(Modifier.height(4.dp))
+                    Progress(q.progress, colour = if (q.problem != null) Palette.Amber else Palette.Accent)
+                    Row(Modifier.padding(top = 6.dp)) {
+                        Text(
+                            "${(q.progress * 100).toInt()}% · ${Fmt.bytes(q.size - q.sizeLeft)} of ${Fmt.bytes(q.size)}",
+                            color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.weight(1f)
+                        )
+                        Text(Fmt.timeLeft(q.timeLeft).ifBlank { q.status.replaceFirstChar { it.uppercase() } }, color = Palette.Faint, fontSize = 12.sp)
+                    }
+                    if (q.client.isNotBlank()) Text("via ${q.client}", color = Palette.Faint, fontSize = 12.sp)
+                    q.problem?.let {
+                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Warning, null, tint = Palette.Amber, modifier = Modifier.size(16.dp))
+                            Text(it, color = Palette.Amber, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    removing?.let { q ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove from the queue?") },
+            text = {
+                Column {
+                    Text(q.detail, color = Palette.Dim, fontSize = 14.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = blocklist, onCheckedChange = { blocklist = it })
+                        Text("Blocklist this release so it isn't grabbed again")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    removing = null
+                    vm.act(q.serviceId, { err ->
+                        Toast.makeText(ctx, err ?: "Removed", Toast.LENGTH_SHORT).show()
+                        vm.refreshQueue()
+                    }, refresh = false) { it.removeFromQueue(q.id, blocklist) }
+                }) { Text("Remove", color = Palette.Red) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } }
+        )
+    }
+}

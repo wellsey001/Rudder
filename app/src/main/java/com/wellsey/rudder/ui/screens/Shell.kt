@@ -1,0 +1,130 @@
+package com.wellsey.rudder.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wellsey.rudder.data.Kind
+import com.wellsey.rudder.ui.RudderViewModel
+import com.wellsey.rudder.ui.components.GlassBackground
+import com.wellsey.rudder.ui.components.Palette
+import com.wellsey.rudder.ui.components.glass
+
+enum class Tab(val label: String, val icon: ImageVector) {
+    Home("Home", Icons.Rounded.Home),
+    Library("Library", Icons.Rounded.GridView),
+    Calendar("Calendar", Icons.Rounded.CalendarMonth),
+    Queue("Queue", Icons.Rounded.Download),
+    Settings("Settings", Icons.Rounded.Settings),
+}
+
+/** Screens that slide over the tabs. */
+sealed interface Route {
+    data class Detail(val key: String) : Route
+    data class Add(val kind: Kind) : Route
+    data class EditService(val id: String?) : Route
+}
+
+/** What screens use to open other screens. */
+class Nav(val open: (Route) -> Unit, val back: () -> Unit, val tab: (Tab) -> Unit)
+
+@Composable
+fun Shell(vm: RudderViewModel) {
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    var stack by remember { mutableStateOf(listOf<Route>()) }
+    val nav = remember { Nav(open = { stack = stack + it }, back = { stack = stack.dropLast(1) }, tab = { tab = it }) }
+
+    BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
+    BackHandler(enabled = stack.isEmpty() && tab != Tab.Home) { tab = Tab.Home }
+
+    GlassBackground {
+        AnimatedContent(tab, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "tabs") { t ->
+            when (t) {
+                Tab.Home -> HomeScreen(vm, nav)
+                Tab.Library -> LibraryScreen(vm, nav)
+                Tab.Calendar -> CalendarScreen(vm, nav)
+                Tab.Queue -> QueueScreen(vm)
+                Tab.Settings -> SettingsScreen(vm, nav)
+            }
+        }
+        BottomBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+
+        AnimatedContent(
+            targetState = stack.lastOrNull(),
+            transitionSpec = { (slideInHorizontally { it } + fadeIn()) togetherWith (slideOutHorizontally { it } + fadeOut()) },
+            label = "route",
+            modifier = Modifier.fillMaxSize()
+        ) { r ->
+            when (r) {
+                is Route.Detail -> DetailScreen(vm, r.key, nav)
+                is Route.Add -> AddScreen(vm, r.kind, nav)
+                is Route.EditService -> EditServiceScreen(vm, r.id, nav)
+                null -> Box(Modifier)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier) {
+    Row(
+        modifier.navigationBarsPadding().padding(bottom = 12.dp)
+            .glass(RoundedCornerShape(32.dp), fill = Palette.Bar).padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Tab.entries.forEach { t ->
+            val on = t == selected
+            val bg by animateColorAsState(if (on) Palette.Accent.copy(alpha = 0.16f) else Color.Transparent, label = "tb")
+            val fg by animateColorAsState(if (on) Palette.Accent else Palette.Faint, label = "tf")
+            Column(
+                Modifier.clip(RoundedCornerShape(26.dp)).background(bg).clickable { onSelect(t) }
+                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(t.icon, null, tint = fg, modifier = Modifier.size(22.dp))
+                Text(t.label, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+    }
+}
+
+/** Space at the bottom of scrolling screens so the tab bar doesn't cover the last item. */
+val BottomBarSpace = 120.dp
