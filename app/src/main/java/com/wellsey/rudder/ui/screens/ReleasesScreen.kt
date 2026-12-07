@@ -92,10 +92,7 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
                 IconButton(onClick = nav.back) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Palette.Text) }
                 ScreenTitle(r.title, r.subtitle)
                 if (releases == null && error == null) {
-                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = Palette.Accent)
-                        Text("Asking your indexers. This can take up to a minute.", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
-                    }
+                    com.wellsey.rudder.ui.components.HighSeasLoading()
                 }
                 error?.let { Hint(it) }
                 if (releases != null) {

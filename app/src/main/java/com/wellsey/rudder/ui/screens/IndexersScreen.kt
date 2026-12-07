@@ -126,9 +126,7 @@ fun IndexersScreen(vm: RudderViewModel) {
         // ---- Search results ----
         if (searching || results != null || searchError != null) {
             item {
-                if (searching) {
-                    Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Palette.Accent) }
-                }
+                if (searching) com.wellsey.rudder.ui.components.HighSeasLoading()
                 searchError?.let { Hint(it, Modifier.padding(top = 10.dp)) }
                 results?.let { r ->
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)) {
