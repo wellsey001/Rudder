@@ -17,6 +17,10 @@ import com.wellsey.rudder.data.ServiceStore
 import com.wellsey.rudder.data.ServiceType
 import com.wellsey.rudder.data.Torrent
 import com.wellsey.rudder.data.Transfer
+import com.wellsey.rudder.data.JellyStats
+import com.wellsey.rudder.data.JellystatClient
+import com.wellsey.rudder.data.UnraidClient
+import com.wellsey.rudder.data.UnraidOverview
 import com.wellsey.rudder.notify.RequestAlerts
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -42,6 +46,12 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     val torrents: StateFlow<List<Torrent>> = _torrents
     private val _transfer = MutableStateFlow<Transfer?>(null)
     val transfer: StateFlow<Transfer?> = _transfer
+    private val _unraid = MutableStateFlow<UnraidOverview?>(null)
+    val unraid: StateFlow<UnraidOverview?> = _unraid
+    private val _unraidError = MutableStateFlow<String?>(null)
+    val unraidError: StateFlow<String?> = _unraidError
+    private val _jelly = MutableStateFlow<JellyStats?>(null)
+    val jelly: StateFlow<JellyStats?> = _jelly
     private val _status = MutableStateFlow<Map<String, ServiceStatus>>(emptyMap())
     val status: StateFlow<Map<String, ServiceStatus>> = _status
     private val _loading = MutableStateFlow(false)
@@ -67,6 +77,11 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
                 ServiceType.SONARR, ServiceType.RADARR -> ArrClient(s).version()
                 ServiceType.SEERR -> SeerrClient(s).version()
                 ServiceType.QBITTORRENT -> QbitClient(s).version()
+                ServiceType.UNRAID -> UnraidClient(s).version()
+                ServiceType.JELLYSTAT -> {
+                    JellystatClient(s).ping()
+                    ""
+                }
                 else -> return ServiceStatus(false, error = "Support coming in a later update")
             }
             ServiceStatus(true, v)
@@ -88,6 +103,7 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             val q = up.map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }
             launch { refreshRequests() }
             launch { refreshTorrents() }
+            launch { refreshServer() }
             _library.value = lib.awaitAll().flatten()
             _calendar.value = cal.awaitAll().flatten().sortedBy { it.date }
             _queue.value = q.awaitAll().flatten()
@@ -126,6 +142,39 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
         val info = list.firstOrNull()?.let { runCatching { QbitClient(it).transfer() }.getOrNull() }
         _torrents.value = t.awaitAll().flatten()
         _transfer.value = info
+    }
+
+    /** Unraid's overview and Jellystat's stats (uses the first of each). */
+    suspend fun refreshServer(watchingOnly: Boolean = false) {
+        services.value.firstOrNull { it.type == ServiceType.JELLYSTAT }?.let { s ->
+            val c = JellystatClient(s)
+            if (watchingOnly && _jelly.value != null) {
+                runCatching { c.watching() }.getOrNull()?.let { w -> _jelly.value = _jelly.value?.copy(watching = w) }
+            } else {
+                _jelly.value = runCatching { c.stats() }.getOrNull()
+            }
+        } ?: run { _jelly.value = null }
+        if (watchingOnly) return
+        services.value.firstOrNull { it.type == ServiceType.UNRAID }?.let { s ->
+            try {
+                _unraid.value = UnraidClient(s).overview()
+                _unraidError.value = null
+            } catch (e: Exception) {
+                _unraidError.value = Http.friendly(e)
+            }
+        } ?: run {
+            _unraid.value = null
+            _unraidError.value = null
+        }
+    }
+
+    fun reloadServer() {
+        viewModelScope.launch { refreshServer() }
+    }
+
+    fun unraidAct(done: (String?) -> Unit, block: suspend (UnraidClient) -> Unit) {
+        val s = services.value.firstOrNull { it.type == ServiceType.UNRAID } ?: return done("Add Unraid first")
+        run(done, { reloadServer() }) { block(UnraidClient(s)) }
     }
 
     fun reloadTorrents() {

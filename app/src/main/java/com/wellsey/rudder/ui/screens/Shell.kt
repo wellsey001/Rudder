@@ -3,6 +3,7 @@ package com.wellsey.rudder.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +57,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Requests("Requests", Icons.Rounded.Inbox),
     Downloads("Downloads", Icons.Rounded.Download),
     Calendar("Calendar", Icons.Rounded.CalendarMonth),
+    Server("Server", Icons.Rounded.Dns),
 }
 
 /** Screens that slide over the tabs. */
@@ -91,6 +94,7 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                 Tab.Requests -> RequestsScreen(vm)
                 Tab.Downloads -> DownloadsScreen(vm)
                 Tab.Calendar -> CalendarScreen(vm, nav)
+                Tab.Server -> ServerScreen(vm)
             }
         }
         BottomBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
@@ -123,13 +127,14 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier
             val on = t == selected
             val bg by animateColorAsState(if (on) Palette.Accent.copy(alpha = 0.16f) else Color.Transparent, label = "tb")
             val fg by animateColorAsState(if (on) Palette.Accent else Palette.Faint, label = "tf")
-            Column(
+            // Only the selected tab shows its name, so six tabs fit comfortably.
+            Row(
                 Modifier.clip(RoundedCornerShape(26.dp)).background(bg).clickable { onSelect(t) }
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .animateContentSize().padding(horizontal = 12.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(t.icon, null, tint = fg, modifier = Modifier.size(22.dp))
-                Text(t.label, color = fg, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                Icon(t.icon, t.label, tint = fg, modifier = Modifier.size(22.dp))
+                if (on) Text(t.label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
             }
         }
     }

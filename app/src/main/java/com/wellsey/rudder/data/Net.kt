@@ -53,8 +53,9 @@ object Http {
         apiKey: String,
         body: String? = null,
         timeoutMs: Int = 12_000,
+        keyHeader: String = "X-Api-Key",
     ): String {
-        val r = call(method, url, if (apiKey.isNotBlank()) mapOf("X-Api-Key" to apiKey) else emptyMap(), body, timeoutMs = timeoutMs)
+        val r = call(method, url, if (apiKey.isNotBlank()) mapOf(keyHeader to apiKey) else emptyMap(), body, timeoutMs = timeoutMs)
         if (r.code !in 200..299) {
             val reason = when (r.code) {
                 401, 403 -> "The API key was refused"
@@ -125,8 +126,10 @@ object Reach {
             if (cookie != null) h["Cookie"] = cookie
             val r = Http.call("GET", base + s.type.pingPath, h, timeoutMs = timeoutMs)
             if (r.code !in 200..299) throw HttpError(r.code, if (r.code == 403) "qBittorrent needs a username and password" else "qBittorrent replied ${r.code}")
+        } else if (s.type == ServiceType.UNRAID) {
+            UnraidClient.query(base, s, "query { online }", timeoutMs = timeoutMs)
         } else {
-            Http.request("GET", base + s.type.pingPath, s.apiKey, timeoutMs = timeoutMs)
+            Http.request("GET", base + s.type.pingPath, s.apiKey, timeoutMs = timeoutMs, keyHeader = s.type.keyHeader)
         }
         null
     } catch (e: Exception) {

@@ -66,6 +66,8 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
     val transfer by vm.transfer.collectAsState()
     val torrents by vm.torrents.collectAsState()
     val pendingRequests = requests.filter { it.pending }
+    val jelly by vm.jelly.collectAsState()
+    val watching = jelly?.watching.orEmpty()
     val upcoming = remember(calendar) { calendar.filter { it.date.isAfter(Instant.now().minusSeconds(3 * 3600)) }.take(8) }
     val shows = library.count { it.kind == Kind.TV }
     val films = library.count { it.kind == Kind.MOVIE }
@@ -159,6 +161,25 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 }
                 Stat("Films", "$films", if (missingFilms > 0) "$missingFilms missing" else "All caught up", Modifier.weight(1f)) {
                     nav.tab(Tab.Library)
+                }
+            }
+        }
+
+        if (watching.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 14.dp).glass().clickable { nav.tab(Tab.Server) }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Poster(watching.first().image, Modifier.width(40.dp).height(60.dp), corner = 8.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${watching.size} watching now", color = Palette.Text, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            watching.take(2).joinToString(" · ") { "${it.user}: ${it.title}" },
+                            color = Palette.Dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
