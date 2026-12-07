@@ -67,17 +67,53 @@ data class QueueItem(
     val client: String,
 )
 
+data class Episode(
+    val id: Int,
+    val season: Int,
+    val number: Int,
+    val title: String,
+    val airDate: Instant?,
+    val hasFile: Boolean,
+    val monitored: Boolean,
+    val overview: String,
+    val fileId: Int,
+    val quality: String,
+    val size: Long,
+) {
+    val aired: Boolean get() = airDate?.isBefore(Instant.now()) == true
+}
+
+/** A release found by an interactive search (Sonarr, Radarr or Prowlarr). */
+data class Release(
+    val guid: String,
+    val indexerId: Int,
+    val title: String,
+    val indexer: String,
+    val size: Long,
+    val seeders: Int?,
+    val leechers: Int?,
+    val quality: String,
+    val ageHours: Double,
+    val protocol: String,
+    val rejected: Boolean = false,
+    val rejections: List<String> = emptyList(),
+    val score: Int = 0,
+    val languages: String = "",
+    /** Prowlarr wants the whole release back when grabbing. */
+    val raw: String? = null,
+)
+
 /** Talks to Sonarr or Radarr (both use the same v3 API style). */
 class ArrClient(private val s: ServiceConfig) {
     private val tv = s.type == ServiceType.SONARR
     private val kind = if (tv) Kind.TV else Kind.MOVIE
     private val items = if (tv) "series" else "movie"
 
-    private suspend fun call(method: String, path: String, body: String? = null): String {
+    private suspend fun call(method: String, path: String, body: String? = null, timeoutMs: Int = 12_000): String {
         val base = Reach.base(s)
         return withContext(Dispatchers.IO) {
             try {
-                Http.request(method, base + path, s.apiKey, body)
+                Http.request(method, base + path, s.apiKey, body, timeoutMs)
             } catch (e: java.io.IOException) {
                 if (e !is HttpError) Reach.forget(s.id) // try the other address next time
                 throw e
@@ -210,6 +246,88 @@ class ArrClient(private val s: ServiceConfig) {
                 }
             }
             .distinct()
+    }
+
+    // ---- Episodes (Sonarr) ----
+
+    suspend fun episodes(seriesId: Int): List<Episode> {
+        val files = runCatching {
+            val a = JSONArray(call("GET", "/api/v3/episodefile?seriesId=$seriesId"))
+            (0 until a.length()).map { a.getJSONObject(it) }.associate { f ->
+                f.optInt("id") to (f.optJSONObject("quality")?.optJSONObject("quality")?.optString("name").orEmpty() to f.optLong("size"))
+            }
+        }.getOrDefault(emptyMap())
+        val a = JSONArray(call("GET", "/api/v3/episode?seriesId=$seriesId"))
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+            val fileId = o.optInt("episodeFileId")
+            val f = files[fileId]
+            Episode(
+                o.optInt("id"), o.optInt("seasonNumber"), o.optInt("episodeNumber"), o.optString("title"),
+                parseInstant(o.optString("airDateUtc")), o.optBoolean("hasFile"), o.optBoolean("monitored"),
+                o.optString("overview"), fileId, f?.first.orEmpty(), f?.second ?: 0L
+            )
+        }.sortedWith(compareBy({ it.season }, { it.number }))
+    }
+
+    suspend fun setEpisodesMonitored(ids: List<Int>, on: Boolean) {
+        call("PUT", "/api/v3/episode/monitor", JSONObject().put("episodeIds", JSONArray(ids)).put("monitored", on).toString())
+    }
+
+    suspend fun searchEpisodes(ids: List<Int>) {
+        call("POST", "/api/v3/command", JSONObject().put("name", "EpisodeSearch").put("episodeIds", JSONArray(ids)).toString())
+    }
+
+    suspend fun searchSeason(seriesId: Int, season: Int) {
+        call("POST", "/api/v3/command", JSONObject().put("name", "SeasonSearch").put("seriesId", seriesId).put("seasonNumber", season).toString())
+    }
+
+    /** Turns monitoring on or off for a whole season (Sonarr updates its episodes to match). */
+    suspend fun setSeasonMonitored(seriesId: Int, season: Int, on: Boolean) {
+        val o = JSONObject(call("GET", "/api/v3/series/$seriesId"))
+        val seasons = o.optJSONArray("seasons") ?: return
+        for (i in 0 until seasons.length()) {
+            val se = seasons.getJSONObject(i)
+            if (se.optInt("seasonNumber") == season) se.put("monitored", on)
+        }
+        call("PUT", "/api/v3/series/$seriesId", o.toString())
+    }
+
+    suspend fun deleteEpisodeFile(fileId: Int) {
+        call("DELETE", "/api/v3/episodefile/$fileId")
+    }
+
+    // ---- Interactive search ----
+
+    /** Asks every indexer for releases. [query] is e.g. "episodeId=5", "seriesId=1&seasonNumber=2" or "movieId=9". Can take a minute. */
+    suspend fun releases(query: String): List<Release> {
+        val a = JSONArray(call("GET", "/api/v3/release?$query", timeoutMs = 150_000))
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+            val rej = o.optJSONArray("rejections")
+            Release(
+                guid = o.optString("guid"),
+                indexerId = o.optInt("indexerId"),
+                title = o.optString("title"),
+                indexer = o.optString("indexer"),
+                size = o.optLong("size"),
+                seeders = if (o.has("seeders") && !o.isNull("seeders")) o.optInt("seeders") else null,
+                leechers = if (o.has("leechers") && !o.isNull("leechers")) o.optInt("leechers") else null,
+                quality = o.optJSONObject("quality")?.optJSONObject("quality")?.optString("name").orEmpty(),
+                ageHours = o.optDouble("ageHours", o.optDouble("age", 0.0) * 24),
+                protocol = o.optString("protocol"),
+                rejected = o.optBoolean("rejected"),
+                rejections = rej?.let { r ->
+                    (0 until r.length()).map { i -> r.optJSONObject(i)?.optString("reason") ?: r.optString(i) }.filter { it.isNotBlank() }
+                } ?: emptyList(),
+                score = o.optInt("customFormatScore"),
+                languages = o.optJSONArray("languages")?.let { l -> (0 until l.length()).mapNotNull { l.optJSONObject(it)?.optString("name") } }
+                    ?.filter { it.isNotBlank() }?.joinToString(", ").orEmpty(),
+            )
+        }
+    }
+
+    /** Sends one release to the download client. */
+    suspend fun grab(r: Release) {
+        call("POST", "/api/v3/release", JSONObject().put("guid", r.guid).put("indexerId", r.indexerId).toString(), timeoutMs = 60_000)
     }
 
     suspend fun removeFromQueue(id: Int, blocklist: Boolean) {

@@ -49,9 +49,16 @@ class QbitClient(private val s: ServiceConfig) {
 
         private fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
 
+        fun forget(id: String) {
+            cookies.remove(id)
+        }
+
+        /** qBittorrent 5.2 renamed its cookie from SID to QBT_SID_<port>, so accept either. */
+        private val cookieRx = Regex("^\\s*((?:QBT_)?SID[^=]*)=([^;]+)")
+
         /** Logs in and remembers the session. Returns the cookie, or null if no login is set up. */
         fun login(base: String, s: ServiceConfig, timeoutMs: Int = 10_000): String? {
-            if (s.username.isBlank() && s.password.isBlank()) return null
+            if (s.apiKey.isNotBlank() || (s.username.isBlank() && s.password.isBlank())) return null
             val r = Http.call(
                 "POST", "$base/api/v2/auth/login",
                 mapOf("Referer" to base, "Origin" to base),
@@ -60,8 +67,9 @@ class QbitClient(private val s: ServiceConfig) {
             )
             if (r.code == 403) throw HttpError(403, "qBittorrent has blocked this phone after too many failed logins. Try again later.")
             if (r.code !in 200..299 || r.text.trim() != "Ok.") throw HttpError(401, "qBittorrent refused the username or password")
-            val sid = r.headers["set-cookie"]?.firstNotNullOfOrNull { Regex("SID=([^;]+)").find(it)?.groupValues?.get(1) }
-            val cookie = sid?.let { "SID=$it" } ?: return null
+            val cookie = r.headers["set-cookie"]?.firstNotNullOfOrNull { c ->
+                cookieRx.find(c)?.let { "${it.groupValues[1]}=${it.groupValues[2]}" }
+            } ?: return null
             cookies[s.id] = cookie
             return cookie
         }
@@ -72,6 +80,7 @@ class QbitClient(private val s: ServiceConfig) {
         return withContext(Dispatchers.IO) {
             fun attempt(): Http.Resp {
                 val h = mutableMapOf("Referer" to base, "Origin" to base)
+                h.putAll(s.authHeaders())
                 cookies[s.id]?.let { h["Cookie"] = it }
                 return Http.call(method, base + path, h, form, "application/x-www-form-urlencoded")
             }
@@ -81,7 +90,7 @@ class QbitClient(private val s: ServiceConfig) {
                 Reach.forget(s.id)
                 throw e
             }
-            if (r.code == 403) {
+            if (r.code == 403 && s.apiKey.isBlank()) {
                 login(base, s)
                 r = attempt()
             }

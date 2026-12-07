@@ -76,8 +76,14 @@ import com.wellsey.rudder.ui.components.glass
 import com.wellsey.rudder.ui.theme.Accent
 import com.wellsey.rudder.ui.theme.Looks
 import com.wellsey.rudder.ui.theme.Mode
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
+import androidx.fragment.app.FragmentActivity
+import com.wellsey.rudder.data.Backup
+import com.wellsey.rudder.ui.lock.AppLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -211,6 +217,15 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
             }
         }
 
+        item { SectionHeader("Tab bar") }
+        item { TabBarCard() }
+
+        item { SectionHeader("Security") }
+        item { LockCard() }
+
+        item { SectionHeader("Backup") }
+        item { BackupCard() }
+
         item { SectionHeader("About") }
         item { UpdateCard(vm) }
     }
@@ -304,11 +319,23 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                     if (t.usesLogin) {
                         OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        if (t == ServiceType.QBITTORRENT) {
+                            OutlinedTextField(
+                                key, { key = it }, label = { Text("API key (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                supportingText = { Text("qBittorrent 5.2 or newer can use an API key instead (Options → Web UI). Leave blank to use the login above.") }
+                            )
+                        }
                     } else {
                         OutlinedTextField(
                             key, { key = it }, label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                             supportingText = { Text(t.keyHelp) }
                         )
+                        if (t == ServiceType.JELLYFIN) {
+                            OutlinedTextField(
+                                user, { user = it }, label = { Text("Your Jellyfin username (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                supportingText = { Text("Whose \"Continue watching\" to show. Leave blank for the first admin.") }
+                            )
+                        }
                     }
                 }
             }
@@ -453,5 +480,185 @@ fun UpdateCard(vm: RudderViewModel) {
                 }
             }
         }
+    }
+}
+
+
+/** Choose which tabs sit in the bar and in what order. */
+@Composable
+private fun TabBarCard() {
+    val ctx = LocalContext.current
+    val bar by TabPrefs.bar.collectAsState()
+    val order = bar + Tab.entries.filter { it !in bar }
+    Column(Modifier.fillMaxWidth().glass().padding(vertical = 6.dp)) {
+        Text(
+            "Up to ${TabPrefs.MAX} tabs fit in the bar. The rest show as shortcuts on Home.",
+            color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+        order.forEach { t ->
+            val on = t in bar
+            val i = bar.indexOf(t)
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(t.icon, null, tint = if (on) Palette.Accent else Palette.Faint, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(t.label, color = if (on) Palette.Text else Palette.Dim, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (on && t != Tab.Home) {
+                    IconButton(onClick = { TabPrefs.move(t, -1) }, enabled = i > 1) {
+                        Icon(Icons.Rounded.KeyboardArrowUp, "Move up", tint = if (i > 1) Palette.Dim else Palette.Faint.copy(alpha = 0.3f))
+                    }
+                    IconButton(onClick = { TabPrefs.move(t, 1) }, enabled = i < bar.size - 1) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, "Move down", tint = if (i < bar.size - 1) Palette.Dim else Palette.Faint.copy(alpha = 0.3f))
+                    }
+                }
+                Switch(
+                    checked = on, enabled = t != Tab.Home,
+                    onCheckedChange = {
+                        if (!TabPrefs.toggle(t)) Toast.makeText(ctx, "The bar is full. Take one out first.", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Palette.Accent, checkedThumbColor = Palette.OnAccent, checkedBorderColor = Color.Transparent),
+                    modifier = Modifier.padding(start = 4.dp, end = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LockCard() {
+    val ctx = LocalContext.current
+    val activity = ctx as? FragmentActivity
+    val on by AppLock.enabled.collectAsState()
+    val after by AppLock.after.collectAsState()
+    Column {
+        ToggleRow(
+            "Lock Rudder",
+            if (AppLock.available(ctx)) "Ask for your fingerprint or screen lock when you open Rudder" else "Set up a fingerprint or screen lock on your phone to use this",
+            on, activity != null && (on || AppLock.available(ctx))
+        ) { want ->
+            activity?.let { a -> AppLock.setEnabled(a, want) { err -> if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show() } }
+        }
+        if (on) {
+            Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass().padding(16.dp)) {
+                Text("Lock again when Rudder has been in the background", color = Palette.Dim, fontSize = 13.sp)
+                FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppLock.After.entries.forEach { a -> Pill(a.label, after == a) { AppLock.setAfter(a) } }
+                }
+            }
+        }
+    }
+}
+
+/** Save your services and settings to a file, or bring them back on a new phone. */
+@Composable
+private fun BackupCard() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var askExport by remember { mutableStateOf(false) }
+    var exportPassword by remember { mutableStateOf("") }
+    var importText by remember { mutableStateOf<String?>(null) }
+    var importPassword by remember { mutableStateOf("") }
+    var importError by remember { mutableStateOf<String?>(null) }
+    fun toast(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_LONG).show()
+
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val pw = exportPassword
+        exportPassword = ""
+        scope.launch {
+            val err = withContext(Dispatchers.IO) {
+                runCatching {
+                    val text = Backup.export(ctx, pw.ifEmpty { null })
+                    ctx.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                }.exceptionOrNull()
+            }
+            toast(if (err == null) "Backup saved" else "Couldn't save the backup: ${err.message}")
+        }
+    }
+
+    fun restore(text: String, pw: String?) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { Backup.restore(ctx, text, pw) } }
+            result.onSuccess { n ->
+                importText = null
+                importPassword = ""
+                Looks.reload(ctx)
+                TabPrefs.reload(ctx)
+                AppLock.reload(ctx)
+                RequestAlerts.schedule(ctx)
+                toast("Restored $n ${if (n == 1) "service" else "services"} and your settings")
+            }.onFailure { e ->
+                when (e) {
+                    is Backup.NeedsPassword -> importText = text
+                    is Backup.WrongPassword -> importError = e.message
+                    else -> {
+                        importText = null
+                        toast(e.message ?: "Couldn't read that backup")
+                    }
+                }
+            }
+        }
+    }
+
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull() }
+            if (text == null) toast("Couldn't open that file") else if (Backup.isEncrypted(text)) {
+                importError = null
+                importText = text
+            } else restore(text, null)
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+        Text("Your services, API keys, logins and settings in one file. Handy for a new phone.", color = Palette.Dim, fontSize = 13.sp)
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Save a backup", true) { askExport = true }
+            Pill("Restore", false) { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }
+        }
+    }
+
+    if (askExport) {
+        AlertDialog(
+            onDismissRequest = { askExport = false },
+            title = { Text("Protect it with a password?") },
+            text = {
+                Column {
+                    Text("The backup holds your API keys and passwords. With a password it's encrypted, and you'll need the password to restore it.", fontSize = 14.sp)
+                    OutlinedTextField(
+                        exportPassword, { exportPassword = it }, label = { Text("Password (recommended)") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askExport = false
+                    save.launch("rudder-backup-${java.time.LocalDate.now()}.json")
+                }) { Text(if (exportPassword.isEmpty()) "Save without password" else "Save") }
+            },
+            dismissButton = { TextButton(onClick = { askExport = false; exportPassword = "" }) { Text("Cancel") } }
+        )
+    }
+
+    importText?.let { text ->
+        val problem = importError
+        AlertDialog(
+            onDismissRequest = { importText = null; importPassword = "" },
+            title = { Text("Backup password") },
+            text = {
+                Column {
+                    Text("Restoring replaces the services and settings on this phone.", fontSize = 14.sp)
+                    OutlinedTextField(
+                        importPassword, { importPassword = it; importError = null }, label = { Text("Password") }, singleLine = true,
+                        isError = problem != null, supportingText = if (problem != null) { { Text(problem) } } else null,
+                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { restore(text, importPassword) }) { Text("Restore") } },
+            dismissButton = { TextButton(onClick = { importText = null; importPassword = "" }) { Text("Cancel") } }
+        )
     }
 }

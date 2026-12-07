@@ -27,6 +27,8 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ManageSearch
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -145,6 +147,11 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
                         ActionPill(Icons.Rounded.Search, if (m.kind == Kind.TV) "Search missing" else "Search", false, Modifier.weight(1f)) {
                             vm.act(m.serviceId, { err -> toast(err ?: "Search started") }, refresh = false) { it.search(m) }
                         }
+                        if (m.kind == Kind.MOVIE) {
+                            ActionPill(Icons.Rounded.ManageSearch, "Choose", false, Modifier.weight(1f)) {
+                                nav.open(Route.Releases(m.serviceId, "movieId=${m.id}", m.title, "Pick a release"))
+                            }
+                        }
                     }
 
                     Row(Modifier.fillMaxWidth().padding(top = 16.dp).glass().padding(16.dp)) {
@@ -166,7 +173,8 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
             if (m.kind == Kind.TV) {
                 items(m.seasons.sortedByDescending { it.number }, key = { "s" + it.number }) { s ->
                     Row(
-                        Modifier.padding(horizontal = 20.dp).offset(y = (-54).dp).fillMaxWidth().padding(bottom = 8.dp).glass().padding(14.dp),
+                        Modifier.padding(horizontal = 20.dp).offset(y = (-54).dp).fillMaxWidth().padding(bottom = 8.dp).glass()
+                            .clickable { nav.open(Route.Season(m.key, s.number)) }.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -178,6 +186,7 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
                         }
                         val done = s.total > 0 && s.have >= s.total
                         Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(if (done) Palette.Green else if (s.monitored) Palette.Accent else Palette.Faint))
+                        Icon(Icons.Rounded.ChevronRight, null, tint = Palette.Faint, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
             }

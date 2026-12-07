@@ -25,6 +25,12 @@ import com.wellsey.rudder.data.JellystatClient
 import com.wellsey.rudder.data.UnraidClient
 import com.wellsey.rudder.data.UnraidOverview
 import com.wellsey.rudder.notify.RequestAlerts
+import com.wellsey.rudder.data.Health
+import com.wellsey.rudder.data.Indexer
+import com.wellsey.rudder.data.JOverview
+import com.wellsey.rudder.data.JellyfinClient
+import com.wellsey.rudder.data.ProwlarrClient
+import com.wellsey.rudder.data.SeerrMedia
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -81,11 +87,12 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
                 ServiceType.SEERR -> SeerrClient(s).version()
                 ServiceType.QBITTORRENT -> QbitClient(s).version()
                 ServiceType.UNRAID -> UnraidClient(s).version()
+                ServiceType.PROWLARR -> ProwlarrClient(s).version()
+                ServiceType.JELLYFIN -> JellyfinClient(s).version()
                 ServiceType.JELLYSTAT -> {
                     JellystatClient(s).ping()
                     ""
                 }
-                else -> return ServiceStatus(false, error = "Support coming in a later update")
             }
             ServiceStatus(true, v)
         } catch (e: Exception) {
@@ -211,6 +218,83 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     fun unraidAct(done: (String?) -> Unit, block: suspend (UnraidClient) -> Unit) {
         val s = services.value.firstOrNull { it.type == ServiceType.UNRAID } ?: return done("Add Unraid first")
         run(done, { reloadServer() }) { block(UnraidClient(s)) }
+    }
+
+    // ---- Jellyfin ----
+
+    private val _jellyfin = MutableStateFlow<JOverview?>(null)
+    val jellyfin: StateFlow<JOverview?> = _jellyfin
+    private val _jellyfinError = MutableStateFlow<String?>(null)
+    val jellyfinError: StateFlow<String?> = _jellyfinError
+
+    fun jellyfinService() = services.value.firstOrNull { it.type == ServiceType.JELLYFIN }
+
+    fun refreshJellyfin(sessionsOnly: Boolean = false) {
+        val s = jellyfinService() ?: run { _jellyfin.value = null; return }
+        viewModelScope.launch {
+            try {
+                val c = JellyfinClient(s)
+                val cur = _jellyfin.value
+                _jellyfin.value = if (sessionsOnly && cur != null) cur.copy(sessions = c.sessions()) else c.overview()
+                _jellyfinError.value = null
+            } catch (e: Exception) {
+                if (!sessionsOnly) _jellyfinError.value = Http.friendly(e)
+            }
+        }
+    }
+
+    fun jellyfinAct(done: (String?) -> Unit, block: suspend (JellyfinClient) -> Unit) {
+        val s = jellyfinService() ?: return done("Add Jellyfin first")
+        run(done, { refreshJellyfin(sessionsOnly = true) }) { block(JellyfinClient(s)) }
+    }
+
+    // ---- Prowlarr ----
+
+    private val _indexers = MutableStateFlow<List<Indexer>?>(null)
+    val indexers: StateFlow<List<Indexer>?> = _indexers
+    private val _health = MutableStateFlow<List<Health>>(emptyList())
+    val health: StateFlow<List<Health>> = _health
+    private val _prowlarrError = MutableStateFlow<String?>(null)
+    val prowlarrError: StateFlow<String?> = _prowlarrError
+
+    fun prowlarrService() = services.value.firstOrNull { it.type == ServiceType.PROWLARR }
+
+    fun refreshIndexers() {
+        val s = prowlarrService() ?: run { _indexers.value = null; return }
+        viewModelScope.launch {
+            try {
+                val c = ProwlarrClient(s)
+                val h = async { runCatching { c.health() }.getOrDefault(emptyList()) }
+                _indexers.value = c.indexers()
+                _health.value = h.await()
+                _prowlarrError.value = null
+            } catch (e: Exception) {
+                _prowlarrError.value = Http.friendly(e)
+            }
+        }
+    }
+
+    fun prowlarrAct(done: (String?) -> Unit, refresh: Boolean = true, block: suspend (ProwlarrClient) -> Unit) {
+        val s = prowlarrService() ?: return done("Add Prowlarr first")
+        run(done, { if (refresh) refreshIndexers() }) { block(ProwlarrClient(s)) }
+    }
+
+    // ---- Seerr discover ----
+
+    private val _discover = MutableStateFlow<Map<String, List<SeerrMedia>>>(emptyMap())
+    /** Rows for the Discover page, keyed by trending / movies / tv / movies/upcoming. */
+    val discover: StateFlow<Map<String, List<SeerrMedia>>> = _discover
+    private var discoverAt = 0L
+
+    fun loadDiscover(force: Boolean = false) {
+        val s = seerr().firstOrNull() ?: return
+        if (!force && _discover.value.isNotEmpty() && System.currentTimeMillis() - discoverAt < 15 * 60_000) return
+        discoverAt = System.currentTimeMillis()
+        viewModelScope.launch {
+            val c = SeerrClient(s)
+            val rows = listOf("trending", "movies", "tv", "movies/upcoming").map { k -> async { k to runCatching { c.discover(k) }.getOrDefault(emptyList()) } }
+            _discover.value = rows.awaitAll().toMap()
+        }
     }
 
     fun reloadTorrents() {

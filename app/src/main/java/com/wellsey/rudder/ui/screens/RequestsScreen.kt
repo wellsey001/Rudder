@@ -56,12 +56,28 @@ import com.wellsey.rudder.util.Fmt
 private enum class ReqFilter(val label: String) { Pending("Waiting"), Approved("Approved"), All("All") }
 
 @Composable
-fun RequestsScreen(vm: RudderViewModel) {
+fun RequestsScreen(vm: RudderViewModel, nav: Nav) {
+    var discover by rememberSaveable { mutableStateOf(false) }
+    if (discover) DiscoverPage(vm, nav) { discover = false } else RequestsList(vm) { discover = true }
+}
+
+/** The Requests / Discover switch at the top of the tab. */
+@Composable
+fun RequestsSwitch(discover: Boolean, onChange: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+        Pill("Requests", !discover) { onChange(false) }
+        Pill("Discover", discover) { onChange(true) }
+    }
+}
+
+@Composable
+private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
     val ctx = LocalContext.current
     val requests by vm.requests.collectAsState()
     var filter by rememberSaveable { mutableStateOf(ReqFilter.Pending) }
     var busy by remember { mutableStateOf(setOf<String>()) }
-    val hasSeerr = vm.seerr().isNotEmpty()
+    val services by vm.services.collectAsState()
+    val hasSeerr = services.any { it.type == com.wellsey.rudder.data.ServiceType.SEERR }
     val pending = requests.count { it.pending }
     val shown = remember(requests, filter) {
         when (filter) {
@@ -91,6 +107,7 @@ fun RequestsScreen(vm: RudderViewModel) {
                 Hint("Add Seerr in Settings to see and approve requests here, and get a notification when someone asks for something.")
                 return@item
             }
+            RequestsSwitch(false) { if (it) toDiscover() }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
                 ReqFilter.entries.forEach { f -> Pill(f.label, filter == f) { filter = f } }
             }

@@ -74,6 +74,9 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
     val films = library.count { it.kind == Kind.MOVIE }
     val missingEps = library.filter { it.kind == Kind.TV && it.monitored }.sumOf { it.missing }
     val missingFilms = library.count { it.kind == Kind.MOVIE && it.monitored && !it.complete }
+    val bar by TabPrefs.bar.collectAsState()
+    // Tabs you've taken out of the bar are still a tap away here.
+    val extraTabs = Tab.entries.filter { t -> t !in bar && (t.needs.isEmpty() || services.any { it.type in t.needs }) }
 
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
@@ -99,7 +102,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 ) {
                     Text("Let's get you set up", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "Add Sonarr, Radarr, Seerr or qBittorrent to see your library, requests, what's coming up and what's downloading.",
+                        "Add Sonarr, Radarr, Seerr, qBittorrent, Jellyfin or Prowlarr to see your library, requests, what's coming up and what's downloading. Already set up on another phone? Restore a backup in Settings.",
                         color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
                     )
                     Row(
@@ -162,6 +165,23 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 }
                 Stat("Films", "$films", if (missingFilms > 0) "$missingFilms missing" else "All caught up", Modifier.weight(1f)) {
                     nav.tab(Tab.Library)
+                }
+            }
+        }
+
+        if (extraTabs.isNotEmpty()) {
+            item {
+                LazyRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(extraTabs, key = { "t" + it.name }) { t ->
+                        Row(
+                            Modifier.glass(RoundedCornerShape(50)).clickable { nav.tab(t) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(t.icon, null, tint = Palette.Accent, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(t.label, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        }
+                    }
                 }
             }
         }

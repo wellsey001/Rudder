@@ -14,6 +14,8 @@ class RudderApp : Application() {
         super.onCreate()
         ServiceStore.init(this)
         Looks.init(this)
+        com.wellsey.rudder.ui.screens.TabPrefs.init(this)
+        com.wellsey.rudder.ui.lock.AppLock.init(this)
         RequestAlerts.createChannel(this)
         DownloadAlerts.createChannel(this)
         RequestAlerts.schedule(this)

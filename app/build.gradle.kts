@@ -83,6 +83,10 @@ dependencies {
     // Home-screen widgets
     implementation("androidx.glance:glance-appwidget:1.1.1")
 
+    // Fingerprint lock
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
+
     // Posters and fanart
     implementation("io.coil-kt:coil-compose:2.7.0")
 }

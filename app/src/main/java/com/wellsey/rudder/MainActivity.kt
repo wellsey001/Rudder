@@ -5,7 +5,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import com.wellsey.rudder.ui.lock.AppLock
+import com.wellsey.rudder.ui.lock.LockScreen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,7 +24,7 @@ import com.wellsey.rudder.ui.screens.OpenTab
 import com.wellsey.rudder.ui.screens.Shell
 import com.wellsey.rudder.ui.theme.RudderTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     companion object {
         const val EXTRA_TAB = "com.wellsey.rudder.TAB"
     }
@@ -33,7 +37,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handle(intent)
-        setContent { RudderTheme { Shell(vm, openTab) } }
+        setContent {
+            RudderTheme {
+                val locked by AppLock.locked.collectAsState()
+                val lockOn by AppLock.enabled.collectAsState()
+                Shell(vm, openTab)
+                if (locked) {
+                    LockScreen { AppLock.unlock(this) }
+                    LaunchedEffect(Unit) { AppLock.unlock(this@MainActivity) }
+                }
+                // Keep Rudder's screen out of the recent-apps preview while the lock is on.
+                LaunchedEffect(lockOn) { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!lockOn) }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -43,6 +59,16 @@ class MainActivity : ComponentActivity() {
 
     private fun handle(i: Intent?) {
         i?.getStringExtra(EXTRA_TAB)?.let { openTab = OpenTab(it) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppLock.onForeground()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) AppLock.onBackground()
     }
 
     override fun onResume() {

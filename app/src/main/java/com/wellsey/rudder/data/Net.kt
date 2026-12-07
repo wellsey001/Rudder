@@ -54,8 +54,17 @@ object Http {
         body: String? = null,
         timeoutMs: Int = 12_000,
         keyHeader: String = "X-Api-Key",
+    ): String = send(method, url, if (apiKey.isNotBlank()) mapOf(keyHeader to apiKey) else emptyMap(), body, timeoutMs)
+
+    /** Like [request], with whatever headers the service needs. */
+    fun send(
+        method: String,
+        url: String,
+        headers: Map<String, String>,
+        body: String? = null,
+        timeoutMs: Int = 12_000,
     ): String {
-        val r = call(method, url, if (apiKey.isNotBlank()) mapOf(keyHeader to apiKey) else emptyMap(), body, timeoutMs = timeoutMs)
+        val r = call(method, url, headers, body, timeoutMs = timeoutMs)
         if (r.code !in 200..299) {
             val reason = when (r.code) {
                 401, 403 -> "The API key was refused"
@@ -121,15 +130,16 @@ object Reach {
     /** Tries one address. Returns null if it works, or a friendly reason if not. */
     fun check(base: String, s: ServiceConfig, timeoutMs: Int = 6000): String? = try {
         if (s.type == ServiceType.QBITTORRENT) {
-            val cookie = QbitClient.login(base, s, timeoutMs)
+            val cookie = if (s.apiKey.isNotBlank()) null else QbitClient.login(base, s, timeoutMs)
             val h = mutableMapOf("Referer" to base)
+            h.putAll(s.authHeaders())
             if (cookie != null) h["Cookie"] = cookie
             val r = Http.call("GET", base + s.type.pingPath, h, timeoutMs = timeoutMs)
             if (r.code !in 200..299) throw HttpError(r.code, if (r.code == 403) "qBittorrent needs a username and password" else "qBittorrent replied ${r.code}")
         } else if (s.type == ServiceType.UNRAID) {
             UnraidClient.query(base, s, "query { online }", timeoutMs = timeoutMs)
         } else {
-            Http.request("GET", base + s.type.pingPath, s.apiKey, timeoutMs = timeoutMs, keyHeader = s.type.keyHeader)
+            Http.send("GET", base + s.type.pingPath, s.authHeaders(), timeoutMs = timeoutMs)
         }
         null
     } catch (e: Exception) {

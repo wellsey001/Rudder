@@ -28,6 +28,16 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.TravelExplore
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.collectAsState
+import com.wellsey.rudder.data.Release
+import com.wellsey.rudder.data.SeerrMedia
+import com.wellsey.rudder.data.ServiceType
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,13 +61,63 @@ import com.wellsey.rudder.ui.components.GlassBackground
 import com.wellsey.rudder.ui.components.Palette
 import com.wellsey.rudder.ui.components.glass
 
-enum class Tab(val label: String, val icon: ImageVector) {
+enum class Tab(val label: String, val icon: ImageVector, val needs: Set<ServiceType> = emptySet()) {
     Home("Home", Icons.Rounded.Home),
     Library("Library", Icons.Rounded.GridView),
     Requests("Requests", Icons.Rounded.Inbox),
     Downloads("Downloads", Icons.Rounded.Download),
     Calendar("Calendar", Icons.Rounded.CalendarMonth),
     Server("Server", Icons.Rounded.Dns),
+    Watch("Jellyfin", Icons.Rounded.PlayCircle, setOf(ServiceType.JELLYFIN)),
+    Indexers("Indexers", Icons.Rounded.TravelExplore, setOf(ServiceType.PROWLARR)),
+}
+
+/** Which tabs sit in the bar, in what order. The rest are a tap away on Home. */
+object TabPrefs {
+    const val MAX = 6
+    private val DEFAULT = listOf(Tab.Home, Tab.Library, Tab.Requests, Tab.Downloads, Tab.Calendar, Tab.Server)
+    private var prefs: SharedPreferences? = null
+    private val _bar = MutableStateFlow(DEFAULT)
+    val bar: StateFlow<List<Tab>> = _bar
+
+    fun init(ctx: Context) {
+        if (prefs != null) return
+        val p = ctx.getSharedPreferences("look", Context.MODE_PRIVATE)
+        prefs = p
+        val saved = p.getString("tabs", null)?.split(",")?.mapNotNull { n -> Tab.entries.firstOrNull { it.name == n } }
+        _bar.value = saved?.takeIf { it.isNotEmpty() }?.let { listOf(Tab.Home) + (it - Tab.Home) } ?: DEFAULT
+    }
+
+    fun reload(ctx: Context) {
+        prefs = null
+        init(ctx)
+    }
+
+    fun set(list: List<Tab>) {
+        val clean = (listOf(Tab.Home) + list.filter { it != Tab.Home }).distinct().take(MAX)
+        _bar.value = clean
+        prefs?.edit()?.putString("tabs", clean.joinToString(",") { it.name })?.apply()
+    }
+
+    fun toggle(t: Tab): Boolean {
+        if (t == Tab.Home) return true
+        val now = _bar.value
+        if (t in now) set(now - t) else {
+            if (now.size >= MAX) return false
+            set(now + t)
+        }
+        return true
+    }
+
+    fun move(t: Tab, by: Int) {
+        val l = _bar.value.toMutableList()
+        val i = l.indexOf(t)
+        val j = i + by
+        if (i <= 0 || j <= 0 || j >= l.size) return
+        l.removeAt(i)
+        l.add(j, t)
+        set(l)
+    }
 }
 
 /** Screens that slide over the tabs. */
@@ -66,6 +126,10 @@ sealed interface Route {
     data class Add(val kind: Kind) : Route
     data class EditService(val id: String?) : Route
     data object Settings : Route
+    data class Season(val key: String, val season: Int) : Route
+    /** An interactive search: [query] is the *arr release query, e.g. "movieId=4". */
+    data class Releases(val serviceId: String, val query: String, val title: String, val subtitle: String) : Route
+    data class SeerrItem(val serviceId: String, val media: SeerrMedia) : Route
 }
 
 /** A request from outside (e.g. a notification) to show a tab. [id] makes repeats count. */
@@ -77,6 +141,7 @@ class Nav(val open: (Route) -> Unit, val back: () -> Unit, val tab: (Tab) -> Uni
 @Composable
 fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    val bar by TabPrefs.bar.collectAsState()
     var stack by remember { mutableStateOf(listOf<Route>()) }
     val nav = remember { Nav(open = { stack = stack + it }, back = { stack = stack.dropLast(1) }, tab = { tab = it }) }
 
@@ -91,13 +156,16 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
             when (t) {
                 Tab.Home -> HomeScreen(vm, nav)
                 Tab.Library -> LibraryScreen(vm, nav)
-                Tab.Requests -> RequestsScreen(vm)
+                Tab.Requests -> RequestsScreen(vm, nav)
                 Tab.Downloads -> DownloadsScreen(vm)
                 Tab.Calendar -> CalendarScreen(vm, nav)
                 Tab.Server -> ServerScreen(vm)
+                Tab.Watch -> WatchScreen(vm)
+                Tab.Indexers -> IndexersScreen(vm)
             }
         }
-        BottomBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
+        // A tab opened from Home that isn't in the bar still shows as selected, at the end.
+        BottomBar(if (tab in bar) bar else bar + tab, tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
 
         AnimatedContent(
             targetState = stack.lastOrNull(),
@@ -110,6 +178,9 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                 is Route.Add -> AddScreen(vm, r.kind, nav)
                 is Route.EditService -> EditServiceScreen(vm, r.id, nav)
                 Route.Settings -> SettingsScreen(vm, nav)
+                is Route.Season -> SeasonScreen(vm, r.key, r.season, nav)
+                is Route.Releases -> ReleasesScreen(vm, r, nav)
+                is Route.SeerrItem -> SeerrItemScreen(vm, r.serviceId, r.media, nav)
                 null -> Box(Modifier)
             }
         }
@@ -117,20 +188,20 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
 }
 
 @Composable
-private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier) {
+private fun BottomBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier) {
     Row(
         modifier.navigationBarsPadding().padding(bottom = 12.dp)
             .glass(RoundedCornerShape(32.dp), fill = Palette.Bar).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Tab.entries.forEach { t ->
+        tabs.forEach { t ->
             val on = t == selected
             val bg by animateColorAsState(if (on) Palette.Accent.copy(alpha = 0.16f) else Color.Transparent, label = "tb")
             val fg by animateColorAsState(if (on) Palette.Accent else Palette.Faint, label = "tf")
             // Only the selected tab shows its name, so six tabs fit comfortably.
             Row(
                 Modifier.clip(RoundedCornerShape(26.dp)).background(bg).clickable { onSelect(t) }
-                    .animateContentSize().padding(horizontal = 12.dp, vertical = 11.dp),
+                    .animateContentSize().padding(horizontal = if (tabs.size > 6) 10.dp else 12.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(t.icon, t.label, tint = fg, modifier = Modifier.size(22.dp))

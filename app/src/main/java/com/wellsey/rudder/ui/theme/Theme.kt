@@ -100,6 +100,12 @@ object Looks {
         _accent.value = Accent.entries.firstOrNull { it.name == p.getString("accent", null) } ?: Accent.Coral
     }
 
+    /** Reads the saved look again, e.g. after restoring a backup. */
+    fun reload(ctx: Context) {
+        prefs = null
+        init(ctx)
+    }
+
     fun setMode(m: Mode) {
         _mode.value = m
         prefs?.edit()?.putString("mode", m.name)?.apply()

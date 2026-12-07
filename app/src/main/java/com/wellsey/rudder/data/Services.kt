@@ -28,8 +28,8 @@ enum class ServiceType(
     RADARR("Radarr", 7878, true, "/api/v3/system/status", 0xFFFFC230, "In Radarr: Settings → General → API Key"),
     SEERR("Seerr", 5055, true, "/api/v1/request/count", 0xFF6366F1, "In Seerr: Settings → General → API Key"),
     QBITTORRENT("qBittorrent", 8080, true, "/api/v2/app/version", 0xFF2F80ED, "Your qBittorrent Web UI username and password", usesLogin = true),
-    PROWLARR("Prowlarr", 9696, false, "/api/v1/system/status", 0xFFE66001, "In Prowlarr: Settings → General → API Key"),
-    JELLYFIN("Jellyfin", 8096, false, "/System/Info/Public", 0xFFAA5CC3, "In Jellyfin: Dashboard → API Keys"),
+    PROWLARR("Prowlarr", 9696, true, "/api/v1/system/status", 0xFFE66001, "In Prowlarr: Settings → General → API Key"),
+    JELLYFIN("Jellyfin", 8096, true, "/System/Info", 0xFFAA5CC3, "In Jellyfin: Dashboard → API Keys"),
     JELLYSTAT("Jellystat", 3000, true, "/api/getconfig", 0xFF00A4DC, "In Jellystat: Settings → API Keys", keyHeader = "x-api-token"),
     UNRAID("Unraid", 80, true, "/graphql", 0xFFF15A2C, "In Unraid: Settings → Management Access → API Keys (give it the Admin role, or read access plus Docker control)", keyHeader = "x-api-key");
 
@@ -52,6 +52,16 @@ data class ServiceConfig(
         .put("id", id).put("type", type.name).put("name", name)
         .put("local", localUrl).put("remote", remoteUrl).put("key", apiKey)
         .put("user", username).put("pass", password)
+
+    /** The headers that prove who we are to this service. */
+    fun authHeaders(): Map<String, String> = when {
+        apiKey.isBlank() -> emptyMap()
+        type == ServiceType.JELLYFIN ->
+            mapOf("Authorization" to "MediaBrowser Client=\"Rudder\", Device=\"Android\", DeviceId=\"rudder-$id\", Version=\"1.0\", Token=\"$apiKey\"")
+        // qBittorrent 5.2+ can use an API key instead of a login.
+        type == ServiceType.QBITTORRENT -> mapOf("Authorization" to "Bearer $apiKey")
+        else -> mapOf(type.keyHeader to apiKey)
+    }
 
     companion object {
         fun fromJson(o: JSONObject): ServiceConfig? {
@@ -106,6 +116,13 @@ object ServiceStore {
         val list = _services.value
         persist(if (list.any { it.id == s.id }) list.map { if (it.id == s.id) s else it } else list + s)
         Reach.forget(s.id)
+        QbitClient.forget(s.id)
+    }
+
+    /** Replaces everything, e.g. after restoring a backup. */
+    fun replaceAll(list: List<ServiceConfig>) {
+        persist(list)
+        Reach.forgetAll()
     }
 
     fun delete(id: String) {

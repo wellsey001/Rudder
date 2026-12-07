@@ -184,7 +184,7 @@ fun Pill(text: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, onSearch: (() -> Unit)? = null) {
     Row(
         modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -196,7 +196,11 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String, 
             BasicTextField(
                 value = value, onValueChange = onChange, singleLine = true,
                 textStyle = TextStyle(color = Palette.Text, fontSize = 16.sp),
-                cursorBrush = SolidColor(Palette.Accent), modifier = Modifier.fillMaxWidth()
+                cursorBrush = SolidColor(Palette.Accent), modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    imeAction = if (onSearch != null) androidx.compose.ui.text.input.ImeAction.Search else androidx.compose.ui.text.input.ImeAction.Default
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch?.invoke() })
             )
         }
         if (value.isNotEmpty()) Icon(Icons.Rounded.Close, "Clear", tint = Palette.Faint, modifier = Modifier.size(20.dp).clickable { onChange("") })

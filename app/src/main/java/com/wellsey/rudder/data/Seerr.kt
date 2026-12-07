@@ -47,13 +47,40 @@ data class SeerrRequest(
         }
 }
 
+/** A film or show from Seerr's discover pages or search. */
+data class SeerrMedia(
+    val tmdbId: Int,
+    val tv: Boolean,
+    val title: String,
+    val year: String,
+    val poster: String?,
+    val backdrop: String?,
+    val overview: String,
+    /** Seerr's media status: 0 not requested, 2 pending, 3 processing, 4 partly available, 5 available. */
+    val status: Int,
+    val rating: Double,
+) {
+    val key: String get() = (if (tv) "tv:" else "movie:") + tmdbId
+    val statusLabel: String?
+        get() = when (status) {
+            5 -> "Available"
+            4 -> "Partly available"
+            3 -> "Requested"
+            2 -> "Waiting for approval"
+            else -> null
+        }
+    val requestable: Boolean get() = status < 2 || (tv && status == 4)
+}
+
+data class SeerrSeason(val number: Int, val episodes: Int, val name: String)
+
 /** Talks to Seerr (Jellyseerr / Overseerr API v1). */
 class SeerrClient(private val s: ServiceConfig) {
     private data class Details(val title: String, val year: String, val poster: String?, val overview: String)
 
     companion object {
         private val details = ConcurrentHashMap<String, Details>()
-        fun tmdbPoster(path: String?): String? = path?.takeIf { it.isNotBlank() }?.let { "https://image.tmdb.org/t/p/w342$it" }
+        fun tmdbPoster(path: String?): String? = path?.takeIf { it.isNotBlank() && it != "null" }?.let { "https://image.tmdb.org/t/p/w342$it" }
     }
 
     private suspend fun call(method: String, path: String, body: String? = null): String {
@@ -114,6 +141,49 @@ class SeerrClient(private val s: ServiceConfig) {
         }
         details[k] = d
         return d
+    }
+
+    /** [path] is trending, movies, tv or movies/upcoming. */
+    suspend fun discover(path: String, page: Int = 1): List<SeerrMedia> =
+        media(JSONObject(call("GET", "/api/v1/discover/$path?page=$page")).optJSONArray("results"))
+
+    suspend fun search(query: String): List<SeerrMedia> {
+        // Seerr wants %20 for spaces, not +.
+        val q = java.net.URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20")
+        return media(JSONObject(call("GET", "/api/v1/search?query=$q&page=1")).optJSONArray("results"))
+    }
+
+    suspend fun seasons(tmdbId: Int): List<SeerrSeason> {
+        val a = JSONObject(call("GET", "/api/v1/tv/$tmdbId")).optJSONArray("seasons") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .map { SeerrSeason(it.optInt("seasonNumber"), it.optInt("episodeCount"), it.optString("name")) }
+            .filter { it.number > 0 }.sortedBy { it.number }
+    }
+
+    /** Requests a film, or [seasons] of a show. */
+    suspend fun request(m: SeerrMedia, seasons: List<Int> = emptyList()) {
+        val body = JSONObject().put("mediaType", if (m.tv) "tv" else "movie").put("mediaId", m.tmdbId)
+        if (m.tv) body.put("seasons", JSONArray(seasons))
+        call("POST", "/api/v1/request", body.toString())
+    }
+
+    private fun media(a: JSONArray?): List<SeerrMedia> {
+        if (a == null) return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .filter { it.optString("mediaType") == "movie" || it.optString("mediaType") == "tv" }
+            .map { o ->
+                val tv = o.optString("mediaType") == "tv"
+                SeerrMedia(
+                    o.optInt("id"), tv,
+                    o.optString(if (tv) "name" else "title"),
+                    o.optString(if (tv) "firstAirDate" else "releaseDate").take(4),
+                    tmdbPoster(o.optString("posterPath")),
+                    o.optString("backdropPath").takeIf { it.isNotBlank() && it != "null" }?.let { "https://image.tmdb.org/t/p/w780$it" },
+                    o.optString("overview"),
+                    o.optJSONObject("mediaInfo")?.optInt("status") ?: 0,
+                    o.optDouble("voteAverage", 0.0),
+                )
+            }
     }
 
     suspend fun approve(id: Int) {
