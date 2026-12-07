@@ -22,6 +22,28 @@ object Fmt {
         return if (i >= 3) String.format(Locale.UK, "%.1f %s", v, units[i]) else String.format(Locale.UK, "%.0f %s", v, units[i])
     }
 
+    fun speed(bps: Long): String = if (bps < 1024) "0 KB/s" else bytes(bps) + "/s"
+
+    fun eta(sec: Long): String = when {
+        sec <= 0 || sec >= 8_640_000 -> "∞"
+        sec < 60 -> "${sec}s"
+        sec < 3600 -> "${sec / 60}m"
+        sec < 86_400 -> "${sec / 3600}h ${(sec % 3600) / 60}m"
+        else -> "${sec / 86_400}d ${(sec % 86_400) / 3600}h"
+    }
+
+    fun ago(i: Instant?): String {
+        if (i == null) return ""
+        val mins = (System.currentTimeMillis() - i.toEpochMilli()) / 60_000
+        return when {
+            mins < 1 -> "just now"
+            mins < 60 -> "${mins}m ago"
+            mins < 1440 -> "${mins / 60}h ago"
+            mins < 2880 -> "yesterday"
+            else -> "${mins / 1440} days ago"
+        }
+    }
+
     fun day(d: LocalDate): String {
         val today = LocalDate.now(zone)
         return when (d) {

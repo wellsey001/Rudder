@@ -47,7 +47,7 @@ import com.wellsey.rudder.util.Fmt
 import kotlinx.coroutines.delay
 
 @Composable
-fun QueueScreen(vm: RudderViewModel) {
+fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val queue by vm.queue.collectAsState()
     var removing by remember { mutableStateOf<QueueItem?>(null) }
@@ -66,7 +66,7 @@ fun QueueScreen(vm: RudderViewModel) {
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = BottomBarSpace)
     ) {
         item {
-            ScreenTitle("Queue", if (queue.isEmpty()) "Nothing downloading" else "${queue.size} downloading")
+            header()
             if (queue.isEmpty()) Hint("When Sonarr or Radarr grab something, you'll see its progress here.")
         }
         items(queue, key = { it.serviceId + it.id }) { q ->

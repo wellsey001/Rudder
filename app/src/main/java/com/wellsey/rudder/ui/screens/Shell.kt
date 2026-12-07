@@ -25,10 +25,11 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,9 +52,9 @@ import com.wellsey.rudder.ui.components.glass
 enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Rounded.Home),
     Library("Library", Icons.Rounded.GridView),
+    Requests("Requests", Icons.Rounded.Inbox),
+    Downloads("Downloads", Icons.Rounded.Download),
     Calendar("Calendar", Icons.Rounded.CalendarMonth),
-    Queue("Queue", Icons.Rounded.Download),
-    Settings("Settings", Icons.Rounded.Settings),
 }
 
 /** Screens that slide over the tabs. */
@@ -61,17 +62,24 @@ sealed interface Route {
     data class Detail(val key: String) : Route
     data class Add(val kind: Kind) : Route
     data class EditService(val id: String?) : Route
+    data object Settings : Route
 }
+
+/** A request from outside (e.g. a notification) to show a tab. [id] makes repeats count. */
+data class OpenTab(val name: String, val id: Long = System.nanoTime())
 
 /** What screens use to open other screens. */
 class Nav(val open: (Route) -> Unit, val back: () -> Unit, val tab: (Tab) -> Unit)
 
 @Composable
-fun Shell(vm: RudderViewModel) {
+fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var stack by remember { mutableStateOf(listOf<Route>()) }
     val nav = remember { Nav(open = { stack = stack + it }, back = { stack = stack.dropLast(1) }, tab = { tab = it }) }
 
+    LaunchedEffect(openTab) {
+        openTab?.let { o -> Tab.entries.firstOrNull { it.name == o.name }?.let { tab = it; stack = emptyList() } }
+    }
     BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
     BackHandler(enabled = stack.isEmpty() && tab != Tab.Home) { tab = Tab.Home }
 
@@ -80,9 +88,9 @@ fun Shell(vm: RudderViewModel) {
             when (t) {
                 Tab.Home -> HomeScreen(vm, nav)
                 Tab.Library -> LibraryScreen(vm, nav)
+                Tab.Requests -> RequestsScreen(vm)
+                Tab.Downloads -> DownloadsScreen(vm)
                 Tab.Calendar -> CalendarScreen(vm, nav)
-                Tab.Queue -> QueueScreen(vm)
-                Tab.Settings -> SettingsScreen(vm, nav)
             }
         }
         BottomBar(tab, { tab = it }, Modifier.align(Alignment.BottomCenter))
@@ -97,6 +105,7 @@ fun Shell(vm: RudderViewModel) {
                 is Route.Detail -> DetailScreen(vm, r.key, nav)
                 is Route.Add -> AddScreen(vm, r.kind, nav)
                 is Route.EditService -> EditServiceScreen(vm, r.id, nav)
+                Route.Settings -> SettingsScreen(vm, nav)
                 null -> Box(Modifier)
             }
         }

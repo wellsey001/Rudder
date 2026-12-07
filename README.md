@@ -17,7 +17,10 @@ Rudder is one app for Sonarr, Radarr and the rest of your stack, with a native f
 1. On your phone, open the **[latest release](https://github.com/wellsey001/Rudder/releases/latest)** and tap **Rudder.apk**.
 2. Open Rudder and tap **Add a service**.
 3. Pick Sonarr or Radarr. Enter its **home address** (for example `192.168.1.10:8989`), an optional **away address** (a domain, Tailscale or VPN address), and its **API key** (Settings → General in Sonarr or Radarr).
-4. Tap **Test connection**, then **Save**.
+4. Tap **Test connection**, then **Save**. qBittorrent uses your Web UI username and password instead of an API key.
+5. Settings is the gear on the Home tab.
+
+**On Oppo / ColorOS:** set Rudder's battery use to *Unrestricted* (Settings → Battery → Rudder) so background request checks aren't stopped.
 
 ## What it does
 
@@ -27,8 +30,11 @@ Rudder is one app for Sonarr, Radarr and the rest of your stack, with a native f
 | **Library** | Your shows and films as a poster grid, with search and A–Z, Recently added or Missing sorting. Badges show what's missing. |
 | **Show and film pages** | Fanart header, overview and stats (episodes, size, seasons). Toggle monitoring, start a search, or remove an item (optionally deleting its files). |
 | **Add** | Search for any show or film. Pick quality, folder and what to monitor, and choose whether to start searching straight away. |
+| **Requests** | Seerr requests with poster, who asked and when. Approve or decline in one tap. Filter by Waiting, Approved or All. |
+| **Request notifications** | Rudder checks Seerr in the background about every 15 minutes and notifies you of new requests, with the poster and **Approve** / **Decline** buttons. |
+| **qBittorrent** | Live speeds every 3 seconds, slow-mode toggle, and every torrent with progress, speed, ETA and ratio. Pause, resume or delete (optionally with files). Filter by Downloading, Seeding or Paused. |
 | **Calendar** | Upcoming episodes and releases for the next two weeks, marked Got it, Missing or Upcoming. |
-| **Queue** | Live download progress every 5 seconds, with size, time left, warnings and remove / blocklist. |
+| **Downloads** | Sonarr and Radarr's queue (live every 5 seconds, with remove / blocklist) and qBittorrent, side by side. |
 | **Home and away** | Rudder uses your home address when it answers and switches to the away address when it doesn't. It checks again whenever you change network. |
 | **Look** | Light, dark or match system, with six accent colours. |
 
@@ -38,11 +44,12 @@ Rudder is one app for Sonarr, Radarr and the rest of your stack, with a native f
 |---|---|
 | Sonarr | ✅ |
 | Radarr | ✅ |
-| Seerr | Coming next |
-| uTorrent | Coming next |
+| Seerr | ✅ |
+| qBittorrent | ✅ |
+| Unraid | Next |
+| Jellystat | Planned |
 | Prowlarr | Planned |
 | Jellyfin | Planned |
-| Unraid | Planned |
 
 New services slot in by adding a type in `data/Services.kt` and a client for its API. The "Coming soon" ones can already be saved.
 

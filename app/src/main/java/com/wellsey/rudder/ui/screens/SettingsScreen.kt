@@ -34,6 +34,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +61,7 @@ import com.wellsey.rudder.data.Reach
 import com.wellsey.rudder.data.ServiceConfig
 import com.wellsey.rudder.data.ServiceStore
 import com.wellsey.rudder.data.ServiceType
+import com.wellsey.rudder.notify.RequestAlerts
 import com.wellsey.rudder.ui.RudderViewModel
 import com.wellsey.rudder.ui.components.GlassBackground
 import com.wellsey.rudder.ui.components.Palette
@@ -85,11 +88,18 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
     val mode by Looks.mode.collectAsState()
     val accent by Looks.accent.collectAsState()
 
+    var alerts by remember { mutableStateOf(RequestAlerts.enabled(ctx)) }
+    val hasSeerr = services.any { it.type == ServiceType.SEERR }
+
+    GlassBackground(Modifier.blockTouches()) {
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = BottomBarSpace)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 48.dp)
     ) {
-        item { ScreenTitle("Settings") }
+        item {
+            IconButton(onClick = nav.back) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Palette.Text) }
+            ScreenTitle("Settings")
+        }
         item { SectionHeader("Services") }
         items(services, key = { it.id }) { s ->
             val st = status[s.id]
@@ -120,6 +130,34 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 Icon(Icons.Rounded.Add, null, tint = Palette.Accent)
                 Spacer(Modifier.width(10.dp))
                 Text("Add a service", color = Palette.Accent, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        item { SectionHeader("Notifications") }
+        item {
+            Row(
+                Modifier.fillMaxWidth().glass().clickable(enabled = hasSeerr) {
+                    alerts = !alerts
+                    RequestAlerts.setEnabled(ctx, alerts)
+                }.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("New Seerr requests", color = Palette.Text, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (hasSeerr) "Checks about every 15 minutes, with Approve and Decline on the notification"
+                        else "Add Seerr to get a notification when someone requests something",
+                        color = Palette.Dim, fontSize = 13.sp
+                    )
+                }
+                Switch(
+                    checked = alerts && hasSeerr, enabled = hasSeerr,
+                    onCheckedChange = {
+                        alerts = it
+                        RequestAlerts.setEnabled(ctx, it)
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = Palette.Accent, checkedThumbColor = Palette.OnAccent, checkedBorderColor = Color.Transparent)
+                )
             }
         }
 
@@ -155,6 +193,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 Text("Version ${version ?: "?"} · Steer your self-hosted media", color = Palette.Dim, fontSize = 13.sp)
             }
         }
+    }
     }
 }
 
@@ -265,12 +304,7 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                             scope.launch {
                                 results = withContext(Dispatchers.IO) {
                                     listOf("Home" to d.localUrl, "Away" to d.remoteUrl).filter { it.second.isNotBlank() }.map { (label, url) ->
-                                        label to try {
-                                            Http.request("GET", url + t.pingPath, d.apiKey, timeoutMs = 6000)
-                                            null
-                                        } catch (e: Exception) {
-                                            Http.friendly(e)
-                                        }
+                                        label to Reach.check(url, d)
                                     }
                                 }
                                 testing = false
@@ -286,6 +320,7 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                                 !t.usesLogin && d.apiKey.isBlank() -> Toast.makeText(ctx, "Add the API key", Toast.LENGTH_SHORT).show()
                                 else -> {
                                     ServiceStore.save(d)
+                                    RequestAlerts.schedule(ctx)
                                     nav.back()
                                 }
                             }
@@ -311,6 +346,7 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                     Spacer(Modifier.height(28.dp))
                     TextButton(onClick = {
                         ServiceStore.delete(existing.id)
+                        RequestAlerts.schedule(ctx)
                         nav.back()
                     }) { Text("Remove this service", color = Palette.Red) }
                 }

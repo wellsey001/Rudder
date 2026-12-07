@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -60,6 +62,10 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
     val calendar by vm.calendar.collectAsState()
     val queue by vm.queue.collectAsState()
     val loading by vm.loading.collectAsState()
+    val requests by vm.requests.collectAsState()
+    val transfer by vm.transfer.collectAsState()
+    val torrents by vm.torrents.collectAsState()
+    val pendingRequests = requests.filter { it.pending }
     val upcoming = remember(calendar) { calendar.filter { it.date.isAfter(Instant.now().minusSeconds(3 * 3600)) }.take(8) }
     val shows = library.count { it.kind == Kind.TV }
     val films = library.count { it.kind == Kind.MOVIE }
@@ -76,6 +82,9 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 IconButton(onClick = { vm.refreshAll() }, modifier = Modifier.padding(top = 10.dp)) {
                     Icon(Icons.Rounded.Refresh, "Refresh", tint = if (loading) Palette.Accent else Palette.Dim)
                 }
+                IconButton(onClick = { nav.open(Route.Settings) }, modifier = Modifier.padding(top = 10.dp)) {
+                    Icon(Icons.Rounded.Settings, "Settings", tint = Palette.Dim)
+                }
             }
         }
 
@@ -87,7 +96,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 ) {
                     Text("Let's get you set up", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        "Add Sonarr or Radarr to see your library, what's coming up and what's downloading.",
+                        "Add Sonarr, Radarr, Seerr or qBittorrent to see your library, requests, what's coming up and what's downloading.",
                         color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
                     )
                     Row(
@@ -154,12 +163,44 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
             }
         }
 
+        if (pendingRequests.isNotEmpty()) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 14.dp).glass(fill = Palette.Accent.copy(alpha = 0.16f))
+                        .clickable { nav.tab(Tab.Requests) }.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Inbox, null, tint = Palette.Accent)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "${pendingRequests.size} ${if (pendingRequests.size == 1) "request" else "requests"} waiting",
+                            color = Palette.Text, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            pendingRequests.take(3).joinToString(", ") { it.title },
+                            color = Palette.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader("Downloading", Modifier.weight(1f))
-                if (queue.isNotEmpty()) {
-                    Text("See all", color = Palette.Accent, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp).clickable { nav.tab(Tab.Queue) })
+                if (queue.isNotEmpty() || torrents.isNotEmpty()) {
+                    Text("See all", color = Palette.Accent, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp).clickable { nav.tab(Tab.Downloads) })
                 }
+            }
+        }
+        transfer?.let { t ->
+            item {
+                Text(
+                    "qBittorrent  ↓ ${Fmt.speed(t.dlSpeed)}  ↑ ${Fmt.speed(t.upSpeed)}" +
+                        " · ${torrents.count { it.group == "Downloading" }} downloading" + if (t.altSpeed) " · slow mode" else "",
+                    color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)
+                )
             }
         }
         if (queue.isEmpty()) {

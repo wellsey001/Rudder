@@ -13,6 +13,40 @@ class HttpError(val code: Int, message: String) : IOException(message)
 
 /** Plain HTTP calls with no extra libraries. Always call from a background thread. */
 object Http {
+    class Resp(val code: Int, val text: String, val headers: Map<String, List<String>>)
+
+    /** Any request; doesn't throw for error status codes. */
+    fun call(
+        method: String,
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        body: String? = null,
+        contentType: String = "application/json",
+        timeoutMs: Int = 12_000,
+    ): Resp {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = method
+            c.connectTimeout = timeoutMs
+            c.readTimeout = timeoutMs
+            c.setRequestProperty("Accept", "application/json")
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            if (body != null) {
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", contentType)
+                c.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            val h = c.headerFields.entries.filter { it.key != null }.associate { it.key.lowercase() to it.value }
+            return Resp(code, text, h)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** A request with an API key; throws a friendly [HttpError] for error status codes. */
     fun request(
         method: String,
         url: String,
@@ -20,33 +54,16 @@ object Http {
         body: String? = null,
         timeoutMs: Int = 12_000,
     ): String {
-        val c = URL(url).openConnection() as HttpURLConnection
-        try {
-            c.requestMethod = method
-            c.connectTimeout = timeoutMs
-            c.readTimeout = timeoutMs
-            c.setRequestProperty("Accept", "application/json")
-            if (apiKey.isNotBlank()) c.setRequestProperty("X-Api-Key", apiKey)
-            if (body != null) {
-                c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(body.toByteArray()) }
+        val r = call(method, url, if (apiKey.isNotBlank()) mapOf("X-Api-Key" to apiKey) else emptyMap(), body, timeoutMs = timeoutMs)
+        if (r.code !in 200..299) {
+            val reason = when (r.code) {
+                401, 403 -> "The API key was refused"
+                404 -> "Not found. Is this the right address and service?"
+                else -> "The server replied ${r.code}"
             }
-            val code = c.responseCode
-            val stream = if (code in 200..299) c.inputStream else c.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            if (code !in 200..299) {
-                val reason = when (code) {
-                    401, 403 -> "The API key was refused"
-                    404 -> "Not found. Is this the right address and service?"
-                    else -> "The server replied $code"
-                }
-                throw HttpError(code, reason)
-            }
-            return text
-        } finally {
-            c.disconnect()
+            throw HttpError(r.code, reason)
         }
+        return r.text
     }
 
     fun friendly(e: Throwable): String = when (e) {
@@ -98,10 +115,21 @@ object Reach {
         return Route(home, true, now)
     }
 
-    fun works(base: String, s: ServiceConfig, timeoutMs: Int = 6000): Boolean = try {
-        Http.request("GET", base + s.type.pingPath, s.apiKey, timeoutMs = timeoutMs)
-        true
+    fun works(base: String, s: ServiceConfig, timeoutMs: Int = 6000): Boolean = check(base, s, timeoutMs) == null
+
+    /** Tries one address. Returns null if it works, or a friendly reason if not. */
+    fun check(base: String, s: ServiceConfig, timeoutMs: Int = 6000): String? = try {
+        if (s.type == ServiceType.QBITTORRENT) {
+            val cookie = QbitClient.login(base, s, timeoutMs)
+            val h = mutableMapOf("Referer" to base)
+            if (cookie != null) h["Cookie"] = cookie
+            val r = Http.call("GET", base + s.type.pingPath, h, timeoutMs = timeoutMs)
+            if (r.code !in 200..299) throw HttpError(r.code, if (r.code == 403) "qBittorrent needs a username and password" else "qBittorrent replied ${r.code}")
+        } else {
+            Http.request("GET", base + s.type.pingPath, s.apiKey, timeoutMs = timeoutMs)
+        }
+        null
     } catch (e: Exception) {
-        false
+        Http.friendly(e)
     }
 }

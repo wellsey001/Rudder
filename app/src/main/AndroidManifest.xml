@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Notices when you switch networks, to pick your home or away address -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Notifications for new Seerr requests -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".RudderApp"
@@ -26,5 +28,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Approve / Decline buttons on request notifications -->
+        <receiver
+            android:name=".notify.RequestActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

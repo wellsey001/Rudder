@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
@@ -156,7 +157,8 @@ fun serviceIcon(t: ServiceType): ImageVector = when (t) {
     ServiceType.PROWLARR -> Icons.Rounded.Search
     ServiceType.SEERR -> Icons.Rounded.Inbox
     ServiceType.JELLYFIN -> Icons.Rounded.PlayCircle
-    ServiceType.UTORRENT -> Icons.Rounded.Download
+    ServiceType.QBITTORRENT -> Icons.Rounded.Download
+    ServiceType.JELLYSTAT -> Icons.Rounded.Insights
     ServiceType.UNRAID -> Icons.Rounded.Dns
 }
 

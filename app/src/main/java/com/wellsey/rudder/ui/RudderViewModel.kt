@@ -8,9 +8,16 @@ import com.wellsey.rudder.data.CalItem
 import com.wellsey.rudder.data.Http
 import com.wellsey.rudder.data.Kind
 import com.wellsey.rudder.data.Media
+import com.wellsey.rudder.data.QbitClient
 import com.wellsey.rudder.data.QueueItem
+import com.wellsey.rudder.data.SeerrClient
+import com.wellsey.rudder.data.SeerrRequest
 import com.wellsey.rudder.data.ServiceConfig
 import com.wellsey.rudder.data.ServiceStore
+import com.wellsey.rudder.data.ServiceType
+import com.wellsey.rudder.data.Torrent
+import com.wellsey.rudder.data.Transfer
+import com.wellsey.rudder.notify.RequestAlerts
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -29,6 +36,12 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     val calendar: StateFlow<List<CalItem>> = _calendar
     private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
     val queue: StateFlow<List<QueueItem>> = _queue
+    private val _requests = MutableStateFlow<List<SeerrRequest>>(emptyList())
+    val requests: StateFlow<List<SeerrRequest>> = _requests
+    private val _torrents = MutableStateFlow<List<Torrent>>(emptyList())
+    val torrents: StateFlow<List<Torrent>> = _torrents
+    private val _transfer = MutableStateFlow<Transfer?>(null)
+    val transfer: StateFlow<Transfer?> = _transfer
     private val _status = MutableStateFlow<Map<String, ServiceStatus>>(emptyMap())
     val status: StateFlow<Map<String, ServiceStatus>> = _status
     private val _loading = MutableStateFlow(false)
@@ -36,79 +49,115 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     private var refreshJob: Job? = null
 
     init {
-        viewModelScope.launch {
-            services.collect { refreshAll() }
-        }
+        viewModelScope.launch { services.collect { refreshAll() } }
     }
 
-    private fun arr() = services.value.filter { it.type.isArr && it.type.ready }
+    private fun of(type: ServiceType) = services.value.filter { it.type == type }
+    private fun arr() = services.value.filter { it.type.isArr }
+    fun seerr() = of(ServiceType.SEERR)
+    fun qbit() = of(ServiceType.QBITTORRENT)
 
     fun client(serviceId: String): ArrClient? = ServiceStore.get(serviceId)?.let { ArrClient(it) }
 
-    fun servicesFor(kind: Kind) = arr().filter { (it.type.name == "SONARR") == (kind == Kind.TV) }
+    fun servicesFor(kind: Kind) = arr().filter { (it.type == ServiceType.SONARR) == (kind == Kind.TV) }
+
+    private suspend fun statusOf(s: ServiceConfig): ServiceStatus {
+        return try {
+            val v = when (s.type) {
+                ServiceType.SONARR, ServiceType.RADARR -> ArrClient(s).version()
+                ServiceType.SEERR -> SeerrClient(s).version()
+                ServiceType.QBITTORRENT -> QbitClient(s).version()
+                else -> return ServiceStatus(false, error = "Support coming in a later update")
+            }
+            ServiceStatus(true, v)
+        } catch (e: Exception) {
+            ServiceStatus(false, error = Http.friendly(e))
+        }
+    }
 
     fun refreshAll() {
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             _loading.value = true
-            val list = arr()
-            val results = list.map { s ->
-                async {
-                    val c = ArrClient(s)
-                    try {
-                        val version = c.version()
-                        val lib = runCatching { c.library() }.getOrDefault(emptyList())
-                        val cal = runCatching { c.calendar() }.getOrDefault(emptyList())
-                        val q = runCatching { c.queue() }.getOrDefault(emptyList())
-                        Result(s.id, ServiceStatus(true, version), lib, cal, q)
-                    } catch (e: Exception) {
-                        Result(s.id, ServiceStatus(false, error = Http.friendly(e)), emptyList(), emptyList(), emptyList())
-                    }
-                }
-            }.awaitAll()
-            _status.value = results.associate { it.id to it.status }
-            _library.value = results.flatMap { it.library }
-            _calendar.value = results.flatMap { it.calendar }.sortedBy { it.date }
-            _queue.value = results.flatMap { it.queue }
+            val statuses = services.value.filter { it.type.ready }.map { s -> async { s.id to statusOf(s) } }
+            val online = statuses.awaitAll().toMap()
+            _status.value = online
+            val up = arr().filter { online[it.id]?.online == true }
+            val lib = up.map { s -> async { runCatching { ArrClient(s).library() }.getOrDefault(emptyList()) } }
+            val cal = up.map { s -> async { runCatching { ArrClient(s).calendar() }.getOrDefault(emptyList()) } }
+            val q = up.map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }
+            launch { refreshRequests() }
+            launch { refreshTorrents() }
+            _library.value = lib.awaitAll().flatten()
+            _calendar.value = cal.awaitAll().flatten().sortedBy { it.date }
+            _queue.value = q.awaitAll().flatten()
             _loading.value = false
         }
     }
 
-    private data class Result(
-        val id: String,
-        val status: ServiceStatus,
-        val library: List<Media>,
-        val calendar: List<CalItem>,
-        val queue: List<QueueItem>,
-    )
-
     /** Just the download queue, for frequent refreshes while you're watching it. */
     fun refreshQueue() {
         viewModelScope.launch {
-            val all = arr().map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }.awaitAll()
-            _queue.value = all.flatten()
+            _queue.value = arr().map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
         }
     }
 
     fun refreshLibrary() {
         viewModelScope.launch {
-            val all = arr().map { s -> async { runCatching { ArrClient(s).library() }.getOrDefault(emptyList()) } }.awaitAll()
-            _library.value = all.flatten()
+            _library.value = arr().map { s -> async { runCatching { ArrClient(s).library() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
         }
     }
 
-    /** Runs [block] against a service, then reports success or a friendly error. */
+    suspend fun refreshRequests() {
+        val all = seerr().map { s -> viewModelScope.async { runCatching { SeerrClient(s).requests() }.getOrDefault(emptyList()) } }
+            .awaitAll().flatten().sortedByDescending { it.createdAt }
+        _requests.value = all
+        // Anything you've now seen in the app doesn't need a notification.
+        RequestAlerts.markSeen(getApplication(), all.filter { it.pending })
+    }
+
+    fun reloadRequests() {
+        viewModelScope.launch { refreshRequests() }
+    }
+
+    suspend fun refreshTorrents() {
+        val list = qbit()
+        val t = list.map { s -> viewModelScope.async { runCatching { QbitClient(s).torrents() }.getOrDefault(emptyList()) } }
+        val info = list.firstOrNull()?.let { runCatching { QbitClient(it).transfer() }.getOrNull() }
+        _torrents.value = t.awaitAll().flatten()
+        _transfer.value = info
+    }
+
+    fun reloadTorrents() {
+        viewModelScope.launch { refreshTorrents() }
+    }
+
+    /** Runs [block] against an *arr service, then reports success or a friendly error. */
     fun act(serviceId: String, done: (String?) -> Unit, refresh: Boolean = true, block: suspend (ArrClient) -> Unit) {
         val c = client(serviceId) ?: return done("That service no longer exists")
+        run(done, { if (refresh) refreshLibrary() }) { block(c) }
+    }
+
+    fun seerrAct(serviceId: String, done: (String?) -> Unit, block: suspend (SeerrClient) -> Unit) {
+        val s = ServiceStore.get(serviceId) ?: return done("That service no longer exists")
+        run(done, { reloadRequests() }) { block(SeerrClient(s)) }
+    }
+
+    fun qbitAct(serviceId: String, done: (String?) -> Unit, block: suspend (QbitClient) -> Unit) {
+        val s = ServiceStore.get(serviceId) ?: return done("That service no longer exists")
+        run(done, { reloadTorrents() }) { block(QbitClient(s)) }
+    }
+
+    private fun run(done: (String?) -> Unit, after: () -> Unit, block: suspend () -> Unit) {
         viewModelScope.launch {
             val err = try {
-                block(c)
+                block()
                 null
             } catch (e: Exception) {
                 Http.friendly(e)
             }
             done(err)
-            if (err == null && refresh) refreshLibrary()
+            if (err == null) after()
         }
     }
 }
