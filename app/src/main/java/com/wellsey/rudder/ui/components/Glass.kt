@@ -110,19 +110,11 @@ fun GlassBackground(modifier: Modifier = Modifier, content: @Composable BoxScope
 
 /** The wheel badge and "rudder" wordmark. */
 @Composable
-fun Wordmark(subtitle: String?, modifier: Modifier = Modifier) {
+fun Wordmark(subtitle: String?, modifier: Modifier = Modifier, spinning: Boolean = false) {
     val t = LocalRudder.current
     Column(modifier.padding(top = 8.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(t.accent),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painterResource(R.drawable.ic_launcher_foreground), null,
-                    Modifier.requiredSize(66.dp), colorFilter = ColorFilter.tint(t.onAccent)
-                )
-            }
+            AnimatedLogo(44.dp, spinning)
             Spacer(Modifier.width(10.dp))
             Text("rudder", color = t.text, fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.2).sp)
         }

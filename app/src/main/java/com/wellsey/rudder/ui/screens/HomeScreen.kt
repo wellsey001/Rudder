@@ -81,7 +81,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
     ) {
         item {
             Row(verticalAlignment = Alignment.Top) {
-                Wordmark(Fmt.greeting(), Modifier.weight(1f))
+                Wordmark(Fmt.greeting(), Modifier.weight(1f), spinning = loading)
                 IconButton(onClick = { vm.refreshAll() }, modifier = Modifier.padding(top = 10.dp)) {
                     Icon(Icons.Rounded.Refresh, "Refresh", tint = if (loading) Palette.Accent else Palette.Dim)
                 }
