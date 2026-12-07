@@ -100,23 +100,52 @@ object RequestAlerts {
             val seen = p.getStringSet("seen", emptySet())!!.toMutableSet()
             val firstRun = !p.getBoolean("ready:${s.id}", false)
             val fresh = pending.filter { it.key !in seen }
-            if (!firstRun) fresh.take(5).forEach { post(ctx, it) }
+            if (!firstRun) fresh.take(5).forEach { postRequest(ctx, it, withActions = true) }
             seen.addAll(pending.map { it.key })
             p.edit().putStringSet("seen", seen.toList().takeLast(500).toSet()).putBoolean("ready:${s.id}", true).apply()
         }
     }
 
-    private suspend fun post(ctx: Context, r: SeerrRequest) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
+    private fun canNotify(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
+        ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun openIntent(ctx: Context, code: Int) = PendingIntent.getActivity(
+        ctx, code,
+        Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, "Requests")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    )
+
+    /** A plain notification, e.g. for Seerr's test button. */
+    fun postSimple(ctx: Context, title: String, text: String) {
+        if (!canNotify(ctx)) return
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_rudder)
+            .setColor(0xFFFF8A4C.toInt())
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent(ctx, 1))
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(title.hashCode(), n)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    /** Posts a request notification. Instant pushes and the 15-minute check share it, so each request appears once. */
+    suspend fun postRequest(ctx: Context, r: SeerrRequest, withActions: Boolean) {
+        if (!canNotify(ctx)) return
+        val p = prefs(ctx)
+        val notified = p.getStringSet("notified", emptySet())!!.toMutableSet()
+        if (!notified.add(r.key)) return
+        val seen = p.getStringSet("seen", emptySet())!!.toMutableSet().apply { add(r.key) }
+        p.edit()
+            .putStringSet("notified", notified.toList().takeLast(500).toSet())
+            .putStringSet("seen", seen.toList().takeLast(500).toSet())
+            .apply()
         val id = r.key.hashCode()
-        val open = PendingIntent.getActivity(
-            ctx, id,
-            Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, "Requests")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        val open = openIntent(ctx, id)
         fun action(act: String, code: Int) = PendingIntent.getBroadcast(
             ctx, id + code,
             Intent(ctx, RequestActionReceiver::class.java).setAction(act)
@@ -141,7 +170,7 @@ object RequestAlerts {
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_rudder)
             .setColor(0xFFFF8A4C.toInt())
-            .setContentTitle("${r.requestedBy} requested ${if (r.tv) "a show" else "a film"}")
+            .setContentTitle("${r.requestedBy} requested ${if (r.tv) "a show" else "a film"}" + if (withActions) "" else " (auto-approved)")
             .setContentText(what)
             .setStyle(NotificationCompat.BigTextStyle().bigText(listOf(what, r.overview.take(200)).filter { it.isNotBlank() }.joinToString("\n")))
             .setLargeIcon(poster as Bitmap?)
@@ -149,8 +178,12 @@ object RequestAlerts {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(open)
-            .addAction(0, "Approve", action(RequestActionReceiver.APPROVE, 1))
-            .addAction(0, "Decline", action(RequestActionReceiver.DECLINE, 2))
+            .apply {
+                if (withActions && r.id > 0) {
+                    addAction(0, "Approve", action(RequestActionReceiver.APPROVE, 1))
+                    addAction(0, "Decline", action(RequestActionReceiver.DECLINE, 2))
+                }
+            }
             .build()
         try {
             NotificationManagerCompat.from(ctx).notify(id, n)

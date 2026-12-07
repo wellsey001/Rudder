@@ -33,5 +33,14 @@
         <receiver
             android:name=".notify.RequestActionReceiver"
             android:exported="false" />
+
+        <!-- Receives instant pushes from ntfy (UnifiedPush) -->
+        <service
+            android:name=".notify.PushServiceImpl"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

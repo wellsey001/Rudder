@@ -116,6 +116,42 @@ class SeerrClient(private val s: ServiceConfig) {
         return d
     }
 
+    /** Where Seerr's webhook currently points, or null if it's off. */
+    suspend fun webhookUrl(): String? {
+        val o = JSONObject(call("GET", "/api/v1/settings/notifications/webhook"))
+        if (!o.optBoolean("enabled")) return null
+        return o.optJSONObject("options")?.optString("webhookUrl")?.ifBlank { null }
+    }
+
+    /**
+     * Points Seerr's webhook at Rudder's push address, for new and auto-approved requests
+     * (plus Seerr's test button). The payload carries what Rudder needs for its notification.
+     */
+    suspend fun connectWebhook(pushUrl: String, test: Boolean = false) {
+        val payload = JSONObject()
+            .put("app", "rudder")
+            .put("service", s.id)
+            .put("type", "{{notification_type}}")
+            .put("subject", "{{subject}}")
+            .put("message", "{{message}}")
+            .put("image", "{{image}}")
+            .put("requestId", "{{request_id}}")
+            .put("by", "{{requestedBy_username}}")
+            .put("mediaType", "{{media_type}}")
+            .put("tmdbId", "{{media_tmdbid}}")
+        val body = JSONObject()
+            .put("enabled", true)
+            // 2 = pending approval, 32 = test, 128 = auto-approved
+            .put("types", 2 + 32 + 128)
+            .put(
+                "options", JSONObject()
+                    .put("webhookUrl", pushUrl)
+                    .put("authHeader", "")
+                    .put("jsonPayload", android.util.Base64.encodeToString(payload.toString().toByteArray(), android.util.Base64.NO_WRAP))
+            )
+        call("POST", "/api/v1/settings/notifications/webhook" + if (test) "/test" else "", body.toString())
+    }
+
     suspend fun approve(id: Int) {
         call("POST", "/api/v1/request/$id/approve")
     }

@@ -61,6 +61,7 @@ import com.wellsey.rudder.data.Reach
 import com.wellsey.rudder.data.ServiceConfig
 import com.wellsey.rudder.data.ServiceStore
 import com.wellsey.rudder.data.ServiceType
+import com.wellsey.rudder.notify.InstantPush
 import com.wellsey.rudder.notify.RequestAlerts
 import com.wellsey.rudder.ui.RudderViewModel
 import com.wellsey.rudder.ui.components.GlassBackground
@@ -74,6 +75,8 @@ import com.wellsey.rudder.ui.components.glass
 import com.wellsey.rudder.ui.theme.Accent
 import com.wellsey.rudder.ui.theme.Looks
 import com.wellsey.rudder.ui.theme.Mode
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -160,6 +163,8 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 )
             }
         }
+
+        if (hasSeerr) item { InstantCard(vm) }
 
         item { SectionHeader("Look") }
         item {
@@ -352,5 +357,123 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                 }
             }
         }
+    }
+}
+
+/** Set up instant request notifications through ntfy (UnifiedPush). */
+@Composable
+private fun InstantCard(vm: RudderViewModel) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val endpoint by InstantPush.endpoint.collectAsState()
+    val error by InstantPush.error.collectAsState()
+    val connected by InstantPush.connected.collectAsState()
+    var hasApp by remember { mutableStateOf(InstantPush.hasPushApp(ctx)) }
+    var working by remember { mutableStateOf<String?>(null) }
+    var replace by remember { mutableStateOf<Pair<String, String>?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { hasApp = InstantPush.hasPushApp(ctx) }
+    fun toast(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_LONG).show()
+
+    fun connect(serviceId: String, test: Boolean) {
+        working = serviceId
+        scope.launch {
+            val err = InstantPush.connect(serviceId, test)
+            working = null
+            toast(err ?: if (test) "Test sent. A notification should arrive in a few seconds." else "Seerr will now notify Rudder instantly")
+        }
+    }
+
+    /** Checks first whether Seerr's webhook is already used for something else. */
+    fun tryConnect(serviceId: String) {
+        val s = ServiceStore.get(serviceId) ?: return
+        working = serviceId
+        scope.launch {
+            val current = try {
+                com.wellsey.rudder.data.SeerrClient(s).webhookUrl()
+            } catch (e: Exception) {
+                null
+            }
+            working = null
+            if (current != null && current != endpoint) replace = serviceId to current else connect(serviceId, false)
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp).glass().padding(16.dp)) {
+        Text("Instant notifications", color = Palette.Text, fontWeight = FontWeight.SemiBold)
+        when {
+            !hasApp -> {
+                Text(
+                    "Get requests within seconds instead of every 15 minutes. Install the ntfy app, point it at your ntfy server " +
+                        "(an Unraid Docker container) or ntfy.sh, then come back here.",
+                    color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)
+                )
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("Get ntfy", true) {
+                        try {
+                            ctx.startActivity(
+                                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://ntfy.sh/docs/subscribe/phone/"))
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
+            endpoint == null -> {
+                Text(
+                    "ntfy is installed. Turn this on and ntfy will give Rudder a push address.",
+                    color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)
+                )
+                error?.let { Text(it, color = Palette.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+                Row(Modifier.padding(top = 12.dp)) {
+                    Pill("Turn on instant notifications", true) {
+                        InstantPush.turnOn(ctx) { err -> if (err != null) toast(err) }
+                    }
+                }
+            }
+            else -> {
+                Text("Push address", color = Palette.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(endpoint ?: "", color = Palette.Text, fontSize = 13.sp, maxLines = 2)
+                vm.seerr().forEach { s ->
+                    val on = s.id in connected
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.name, color = Palette.Text, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (working == s.id) "Working…" else if (on) "Connected: requests arrive instantly" else "Not connected yet",
+                                color = if (on) Palette.Green else Palette.Dim, fontSize = 13.sp
+                            )
+                        }
+                        if (on) Pill("Test", false) { connect(s.id, true) } else Pill("Connect", true) { tryConnect(s.id) }
+                    }
+                }
+                Row(Modifier.padding(top = 14.dp)) {
+                    Text(
+                        "Turn off", color = Palette.Red, fontSize = 13.sp,
+                        modifier = Modifier.clickable { InstantPush.turnOff(ctx) }.padding(vertical = 4.dp)
+                    )
+                }
+                Text(
+                    "Connect sets up Seerr's webhook (Settings → Notifications → Webhook) for new and auto-approved requests. " +
+                        "The 15-minute check keeps running as a backup.",
+                    color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+        }
+    }
+
+    replace?.let { (serviceId, current) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { replace = null },
+            title = { Text("Replace Seerr's webhook?") },
+            text = { Text("Seerr's webhook already sends to $current. Rudder needs to use it instead. Anything relying on the old webhook will stop getting updates.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    replace = null
+                    connect(serviceId, false)
+                }) { Text("Replace") }
+            },
+            dismissButton = { TextButton(onClick = { replace = null }) { Text("Cancel") } }
+        )
     }
 }

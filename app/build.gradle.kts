@@ -77,6 +77,9 @@ dependencies {
     // Background check for new Seerr requests
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
+    // Instant notifications through ntfy (or any UnifiedPush app)
+    implementation("org.unifiedpush.android:connector:3.1.2")
+
     // Posters and fanart
     implementation("io.coil-kt:coil-compose:2.7.0")
 }
