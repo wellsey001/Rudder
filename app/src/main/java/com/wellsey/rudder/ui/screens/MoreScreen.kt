@@ -142,8 +142,19 @@ private fun Level.colour(): Color = when (this) {
     Level.Unknown -> Palette.Faint
 }
 
-/** Where tapping a service in the menu takes you. */
-internal fun destination(t: ServiceType): Tab = when (t) {
+/** Which half of the Server tab to show when it's opened from a service (true = Jellystat). */
+object ServerPick {
+    val jelly = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+}
+
+/** Where tapping a service in the menu takes you (and, for the Server tab, which half). */
+internal fun destination(t: ServiceType): Tab {
+    if (t == ServiceType.JELLYSTAT) ServerPick.jelly.value = true
+    if (t == ServiceType.UNRAID) ServerPick.jelly.value = false
+    return tabFor(t)
+}
+
+private fun tabFor(t: ServiceType): Tab = when (t) {
     ServiceType.SONARR -> Tab.Shows
     ServiceType.RADARR -> Tab.Films
     ServiceType.SEERR -> Tab.Requests

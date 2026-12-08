@@ -1,5 +1,7 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.style.TextAlign
 import com.wellsey.rudder.ui.components.press
 import android.content.Intent
 import android.net.Uri
@@ -85,6 +87,13 @@ fun ServerScreen(vm: RudderViewModel) {
     val unraid by vm.unraid.collectAsState()
     val unraidError by vm.unraidError.collectAsState()
     val jelly by vm.jelly.collectAsState()
+    val jellyDays by vm.jellyDays.collectAsState()
+    // Opened from a particular service (home card or menu): show that one.
+    val pick by ServerPick.jelly.collectAsState()
+    LaunchedEffect(pick) {
+        pick?.let { showJelly = it && hasJelly || !hasUnraid }
+        ServerPick.jelly.value = null
+    }
 
     // Full refresh on open, then keep live bits (who's watching, CPU) fresh.
     LaunchedEffect(Unit) {
@@ -111,7 +120,7 @@ fun ServerScreen(vm: RudderViewModel) {
             }
             if (!hasUnraid && !hasJelly) MascotEmpty(com.wellsey.rudder.data.ServiceType.UNRAID, "No server yet", "Add Unraid or Jellystat in Settings to see your server and who's watching.")
         }
-        if (showJelly && hasJelly) jellyItems(jelly)
+        if (showJelly && hasJelly) jellyItems(jelly, jellyDays, vm::setJellyDays)
         else if (hasUnraid) unraidItems(vm, unraid, unraidError)
     }
 }
@@ -310,32 +319,149 @@ private fun DockerSection(vm: RudderViewModel, containers: List<Container>) {
 
 // ---------- Jellystat ----------
 
-private fun LazyListScope.jellyItems(j: JellyStats?) {
+private fun LazyListScope.jellyItems(j: JellyStats?, days: Int, onDays: (Int) -> Unit) {
+    item {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+            items(listOf(7 to "7 days", 30 to "30 days", 90 to "90 days", 365 to "Year")) { (d, label) -> Pill(label, days == d) { onDays(d) } }
+        }
+    }
     if (j == null) {
         item { Hint("Loading Jellystat…") }
         return
+    }
+    val period = when (j.days) {
+        7 -> "last 7 days"
+        365 -> "last year"
+        else -> "last ${j.days} days"
     }
     item { SectionHeader(if (j.watching.isEmpty()) "Now watching" else "Now watching · ${j.watching.size}") }
     if (j.watching.isEmpty()) item { Text("Nobody's watching right now.", color = Palette.Dim, fontSize = 14.sp) }
     items(j.watching) { WatchingCard(it) }
 
+    // Headline numbers
+    val plays = j.totalPlays
+    val hours = j.libraries.sumOf { it.hours }.takeIf { it > 0 } ?: j.users.sumOf { it.hours }
+    val direct = j.playMethods.filter { !it.first.contains("trans", true) }.sumOf { it.second }
+    val methodTotal = j.playMethods.sumOf { it.second }
+    item {
+        SectionHeader("At a glance · $period")
+        Row(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+            StatTile("Plays", if (plays > 0) "$plays" else "–", Modifier.weight(1f))
+            StatTile("Hours", if (hours > 0) "%.0f".format(hours) else "–", Modifier.weight(1f))
+            StatTile("Direct play", if (methodTotal > 0) "${direct * 100 / methodTotal}%" else "–", Modifier.weight(1f))
+            StatTile("Viewers", "${j.topUsers.size.coerceAtLeast(j.users.count { it.plays > 0 }.coerceAtMost(99))}", Modifier.weight(1f))
+        }
+    }
+    if (j.byType.isNotEmpty()) item {
+        Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass().padding(16.dp)) {
+            Text("What got watched", color = Palette.Dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+            SplitBar(j.byType)
+        }
+    }
+    if (j.playMethods.isNotEmpty()) item {
+        Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass().padding(16.dp)) {
+            Text("How it played", color = Palette.Dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+            SplitBar(j.playMethods.map { (n, c) -> (if (n.contains("trans", true)) "Transcode" else if (n.contains("stream", true)) "Direct stream" else "Direct play") to c })
+        }
+    }
+    if (j.overTime.count { it.second > 0 } > 1) item {
+        SectionHeader("Plays per day")
+        Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+            Bars(j.overTime.map { it.second }, Modifier.fillMaxWidth().height(90.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                Text(j.overTime.first().first, color = Palette.Faint, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                Text(j.overTime.last().first, color = Palette.Faint, fontSize = 11.sp)
+            }
+        }
+    }
+    if (j.byDay.any { it.second > 0 }) item {
+        SectionHeader("Busiest days")
+        Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+            Bars(j.byDay.map { it.second }, Modifier.fillMaxWidth().height(80.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                j.byDay.forEach { (d, _) -> Text(d.take(3), color = Palette.Faint, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+            }
+        }
+    }
+    if (j.byHour.any { it.second > 0 }) item {
+        val counts = (0..23).map { h -> j.byHour.firstOrNull { it.first == h }?.second ?: 0 }
+        val peak = counts.indices.maxByOrNull { counts[it] } ?: 0
+        SectionHeader("Time of day")
+        Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+            Bars(counts, Modifier.fillMaxWidth().height(70.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                listOf("12am", "6am", "12pm", "6pm").forEach { Text(it, color = Palette.Faint, fontSize = 11.sp, modifier = Modifier.weight(1f)) }
+            }
+            Text("Busiest around ${hourLabel(peak)}", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+
     if (j.topFilms.isNotEmpty()) {
-        item { SectionHeader("Top films · last 30 days") }
+        item { SectionHeader("Top films · $period") }
         item { TopRow(j.topFilms) }
     }
     if (j.topShows.isNotEmpty()) {
-        item { SectionHeader("Top shows · last 30 days") }
+        item { SectionHeader("Top shows · $period") }
         item { TopRow(j.topShows) }
     }
-    if (j.topUsers.isNotEmpty()) {
-        item { SectionHeader("Most active · last 30 days") }
+    if (j.topMusic.isNotEmpty()) {
+        item { SectionHeader("Top music · $period") }
+        item { TopRow(j.topMusic) }
+    }
+    if (j.users.isNotEmpty() || j.topUsers.isNotEmpty()) {
+        item { SectionHeader(if (j.users.isNotEmpty()) "People · all time" else "Most active · $period") }
         item {
             Column(Modifier.fillMaxWidth().glass().padding(vertical = 6.dp)) {
-                j.topUsers.forEachIndexed { i, u ->
+                if (j.users.isNotEmpty()) j.users.forEachIndexed { i, u ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${i + 1}", color = Palette.Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(u.name, color = Palette.Text, fontWeight = FontWeight.Medium)
+                            val last = listOfNotNull(
+                                u.lastWatched.ifBlank { null },
+                                Fmt.ago(u.lastSeen).ifBlank { null },
+                                u.lastClient.ifBlank { null },
+                            ).joinToString(" · ")
+                            if (last.isNotBlank()) Text(last, color = Palette.Faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${u.plays} plays", color = Palette.Dim, fontSize = 13.sp)
+                            if (u.hours > 0) Text("%.0fh".format(u.hours), color = Palette.Faint, fontSize = 12.sp)
+                        }
+                    }
+                } else j.topUsers.forEachIndexed { i, u ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", color = Palette.Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
                         Text(u.name, color = Palette.Text, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                         Text("${u.plays} plays", color = Palette.Dim, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+    if (j.clients.isNotEmpty()) {
+        item { SectionHeader("Apps used · $period") }
+        item { RankList(j.clients.map { it.first to "${it.second} plays" }) }
+    }
+    if (j.libraries.isNotEmpty()) {
+        item { SectionHeader("Libraries") }
+        item {
+            Column(Modifier.fillMaxWidth().glass().padding(vertical = 6.dp)) {
+                j.libraries.forEach { l ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(l.name, color = Palette.Text, fontWeight = FontWeight.Medium)
+                            val size = when {
+                                l.episodes > 0 -> "${l.items} shows · ${l.seasons} seasons · ${l.episodes} episodes"
+                                l.items > 0 -> "${l.items} items"
+                                else -> ""
+                            }
+                            if (size.isNotBlank()) Text(size, color = Palette.Faint, fontSize = 12.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${l.plays} plays", color = Palette.Dim, fontSize = 13.sp)
+                            if (l.hours > 0) Text("%.0fh · $period".format(l.hours), color = Palette.Faint, fontSize = 11.sp)
+                        }
                     }
                 }
             }
@@ -351,10 +477,73 @@ private fun LazyListScope.jellyItems(j: JellyStats?) {
                     Text(p.title, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (p.detail.isNotBlank()) Text(p.detail, color = Palette.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        listOfNotNull(p.user, Fmt.ago(p.when_).ifBlank { null }, "${p.minutes} min".takeIf { p.minutes > 0 }).joinToString(" · "),
-                        color = Palette.Faint, fontSize = 12.sp, maxLines = 1
+                        listOfNotNull(p.user, Fmt.ago(p.when_).ifBlank { null }, "${p.minutes} min".takeIf { p.minutes > 0 }, p.device.ifBlank { null }).joinToString(" · "),
+                        color = Palette.Faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+        }
+    }
+}
+
+private fun hourLabel(h: Int) = when {
+    h == 0 -> "midnight"
+    h == 12 -> "noon"
+    h < 12 -> "${h}am"
+    else -> "${h - 12}pm"
+}
+
+@Composable
+private fun StatTile(label: String, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(value, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        Text(label, color = Palette.Dim, fontSize = 12.sp)
+    }
+}
+
+private val SplitColours = listOf(Color(0xFF7C9CFF), Color(0xFF41D6A8), Color(0xFFFFB454), Color(0xFFFF7A90))
+
+/** One bar split by share, with a legend underneath. */
+@Composable
+private fun SplitBar(parts: List<Pair<String, Int>>) {
+    val merged = parts.groupBy { it.first }.map { (k, v) -> k to v.sumOf { it.second } }.filter { it.second > 0 }
+    val total = merged.sumOf { it.second }.coerceAtLeast(1)
+    Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(50))) {
+        merged.forEachIndexed { i, (_, c) -> Box(Modifier.weight(c.toFloat()).fillMaxHeight().background(SplitColours[i % SplitColours.size])) }
+    }
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        merged.forEachIndexed { i, (n, c) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(RoundedCornerShape(50)).background(SplitColours[i % SplitColours.size]))
+                Text(" $n ${c * 100 / total}%", color = Palette.Dim, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+/** Simple column chart; tallest bar fills the height. */
+@Composable
+private fun Bars(values: List<Int>, modifier: Modifier) {
+    val max = (values.maxOrNull() ?: 0).coerceAtLeast(1)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+        values.forEach { v ->
+            Box(
+                Modifier.weight(1f).fillMaxHeight(((v.toFloat() / max).coerceAtLeast(0.03f)))
+                    .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                    .background(if (v == max) Palette.Accent else Palette.Accent.copy(alpha = 0.45f))
+            )
+        }
+    }
+}
+
+@Composable
+private fun RankList(rows: List<Pair<String, String>>) {
+    Column(Modifier.fillMaxWidth().glass().padding(vertical = 6.dp)) {
+        rows.forEachIndexed { i, (name, value) ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}", color = Palette.Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
+                Text(name, color = Palette.Text, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(value, color = Palette.Dim, fontSize = 13.sp)
             }
         }
     }

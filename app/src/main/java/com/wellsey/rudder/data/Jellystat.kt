@@ -22,6 +22,9 @@ data class TopItem(val name: String, val plays: Int, val hours: Double, val imag
 data class TopUser(val name: String, val plays: Int)
 data class Played(val user: String, val title: String, val detail: String, val when_: Instant?, val minutes: Long, val device: String, val image: String?)
 
+data class LibStat(val name: String, val type: String, val items: Int, val seasons: Int, val episodes: Int, val plays: Int, val hours: Double)
+data class UserStat(val name: String, val plays: Int, val hours: Double, val lastSeen: Instant?, val lastWatched: String, val lastClient: String)
+
 data class JellyStats(
     val serviceId: String,
     val watching: List<Watching>,
@@ -29,7 +32,44 @@ data class JellyStats(
     val topShows: List<TopItem>,
     val topUsers: List<TopUser>,
     val recent: List<Played>,
-)
+    val days: Int = 30,
+    val topMusic: List<TopItem> = emptyList(),
+    /** e.g. "DirectPlay" to 120, "Transcode" to 14. */
+    val playMethods: List<Pair<String, Int>> = emptyList(),
+    val clients: List<Pair<String, Int>> = emptyList(),
+    val byDay: List<Pair<String, Int>> = emptyList(),
+    val byHour: List<Pair<Int, Int>> = emptyList(),
+    val overTime: List<Pair<String, Int>> = emptyList(),
+    val byType: List<Pair<String, Int>> = emptyList(),
+    val libraries: List<LibStat> = emptyList(),
+    val users: List<UserStat> = emptyList(),
+) {
+    val totalPlays: Int get() = overTime.sumOf { it.second }.takeIf { it > 0 } ?: byType.sumOf { it.second }
+}
+
+/** First of [keys] present (any case), as a number. Jellystat's SQL views vary between versions. */
+private fun JSONObject.num(vararg keys: String): Double {
+    for (k in keys) {
+        val real = keys().asSequence().firstOrNull { it.equals(k, true) } ?: continue
+        val v = opt(real)
+        when (v) {
+            is Number -> return v.toDouble()
+            is String -> v.toDoubleOrNull()?.let { return it }
+        }
+    }
+    return 0.0
+}
+
+private fun JSONObject.str(vararg keys: String): String {
+    for (k in keys) {
+        val real = keys().asSequence().firstOrNull { it.equals(k, true) } ?: continue
+        val v = optString(real)
+        if (v.isNotBlank() && v != "null") return v
+    }
+    return ""
+}
+
+private fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
 
 /** Talks to Jellystat's API (header x-api-token). Posters come through Jellystat's image proxy. */
 class JellystatClient(private val s: ServiceConfig) {
@@ -111,6 +151,68 @@ class JellystatClient(private val s: ServiceConfig) {
         }
     }
 
+    private suspend fun postDays(path: String, days: Int): String = call("POST", path, JSONObject().put("days", days).toString()).second
+
+    private suspend fun playMethods(days: Int) = JSONArray(postDays("/stats/getPlaybackMethodStats", days)).objects()
+        .map { it.str("Name", "PlayMethod").ifBlank { "Other" } to it.num("Count", "Plays").toInt() }
+        .sortedByDescending { it.second }
+
+    private suspend fun clients(days: Int) = JSONArray(postDays("/stats/getMostUsedClient", days)).objects()
+        .map { it.str("Client", "Name").ifBlank { "Unknown" } to it.num("Plays", "Count").toInt() }
+
+    /** Views per day of week / hour / date: each row is { Key, <library>: {count, duration} }. */
+    private suspend fun views(path: String, days: Int): List<Pair<String, Int>> {
+        val o = JSONObject(call("GET", "$path?days=$days").second)
+        return (o.optJSONArray("stats") ?: JSONArray()).objects().map { row ->
+            var total = 0
+            row.keys().forEach { k ->
+                if (k != "Key") {
+                    val v = row.opt(k)
+                    total += when (v) {
+                        is JSONObject -> v.num("count", "Count").toInt()
+                        is Number -> v.toInt()
+                        else -> 0
+                    }
+                }
+            }
+            row.optString("Key") to total
+        }
+    }
+
+    private suspend fun byType(days: Int): List<Pair<String, Int>> {
+        val o = JSONObject(call("GET", "/stats/getViewsByLibraryType?days=$days").second)
+        return listOf("Movie" to "Films", "Series" to "Shows", "Audio" to "Music", "Other" to "Other")
+            .map { (k, label) -> label to o.num(k).toInt() }.filter { it.second > 0 }
+    }
+
+    private suspend fun libraries(days: Int): List<LibStat> {
+        val counts = runCatching { JSONArray(call("GET", "/stats/getLibraryOverview").second).objects() }.getOrDefault(emptyList())
+        val viewed = runCatching { JSONArray(postDays("/stats/getMostViewedLibraries", days)).objects() }.getOrDefault(emptyList())
+            .associateBy { it.str("Name") }
+        val names = (counts.map { it.str("Name") } + viewed.keys).filter { it.isNotBlank() }.distinct()
+        return names.map { n ->
+            val c = counts.firstOrNull { it.str("Name") == n }
+            val v = viewed[n]
+            LibStat(
+                n, (c ?: v)?.str("CollectionType").orEmpty(),
+                c?.num("Library_Count", "LibraryCount", "Count")?.toInt() ?: 0,
+                c?.num("Season_Count", "SeasonCount")?.toInt() ?: 0,
+                c?.num("Episode_Count", "EpisodeCount")?.toInt() ?: 0,
+                v?.num("Plays")?.toInt() ?: 0,
+                (v?.num("total_playback_duration", "TotalPlaybackDuration") ?: 0.0) / 3600.0,
+            )
+        }.sortedByDescending { it.plays }
+    }
+
+    private suspend fun users(): List<UserStat> = JSONArray(call("GET", "/stats/getAllUserActivity").second).objects().map {
+        UserStat(
+            it.str("UserName", "Name"), it.num("TotalPlays", "Plays").toInt(),
+            it.num("TotalWatchTime", "total_playback_duration") / 3600.0,
+            ArrClient.parseInstant(it.str("LastSeen", "LastActivityDate")),
+            it.str("LastWatched"), it.str("LastClient"),
+        )
+    }.sortedByDescending { it.plays }
+
     /** Everything for the Jellystat page; parts that fail (e.g. on older Jellystat) are just left empty. */
     suspend fun stats(days: Int = 30): JellyStats = JellyStats(
         s.id,
@@ -119,5 +221,15 @@ class JellystatClient(private val s: ServiceConfig) {
         runCatching { top("Series", days) }.getOrDefault(emptyList()),
         runCatching { topUsers(days) }.getOrDefault(emptyList()),
         runCatching { recent() }.getOrDefault(emptyList()),
+        days = days,
+        topMusic = runCatching { top("Audio", days) }.getOrDefault(emptyList()),
+        playMethods = runCatching { playMethods(days) }.getOrDefault(emptyList()),
+        clients = runCatching { clients(days) }.getOrDefault(emptyList()),
+        byDay = runCatching { views("/stats/getViewsByDays", days) }.getOrDefault(emptyList()),
+        byHour = runCatching { views("/stats/getViewsByHour", days).mapNotNull { (k, v) -> k.trim().toIntOrNull()?.let { it to v } }.sortedBy { it.first } }.getOrDefault(emptyList()),
+        overTime = runCatching { views("/stats/getViewsOverTime", days) }.getOrDefault(emptyList()),
+        byType = runCatching { byType(days) }.getOrDefault(emptyList()),
+        libraries = runCatching { libraries(days) }.getOrDefault(emptyList()),
+        users = runCatching { users() }.getOrDefault(emptyList()),
     )
 }

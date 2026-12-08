@@ -61,6 +61,18 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     val unraidError: StateFlow<String?> = _unraidError
     private val _jelly = MutableStateFlow<JellyStats?>(null)
     val jelly: StateFlow<JellyStats?> = _jelly
+    /** How far back the Jellystat page looks. */
+    val jellyDays = MutableStateFlow(30)
+
+    fun setJellyDays(d: Int) {
+        if (jellyDays.value == d) return
+        jellyDays.value = d
+        viewModelScope.launch {
+            services.value.firstOrNull { it.type == ServiceType.JELLYSTAT }?.let { s ->
+                runCatching { JellystatClient(s).stats(d) }.getOrNull()?.let { _jelly.value = it }
+            }
+        }
+    }
     private val _status = MutableStateFlow<Map<String, ServiceStatus>>(emptyMap())
     val status: StateFlow<Map<String, ServiceStatus>> = _status
     private val _loading = MutableStateFlow(false)
@@ -195,7 +207,7 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             if (watchingOnly && _jelly.value != null) {
                 runCatching { c.watching() }.getOrNull()?.let { w -> _jelly.value = _jelly.value?.copy(watching = w) }
             } else {
-                _jelly.value = runCatching { c.stats() }.getOrNull()
+                _jelly.value = runCatching { c.stats(jellyDays.value) }.getOrNull()
             }
         } ?: run { _jelly.value = null }
         if (watchingOnly) return
