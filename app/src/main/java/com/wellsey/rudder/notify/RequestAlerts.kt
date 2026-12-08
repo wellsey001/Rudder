@@ -118,6 +118,7 @@ object RequestAlerts {
 
     /** A plain notification, e.g. for Seerr's test button. */
     fun postSimple(ctx: Context, title: String, text: String) {
+        Inbox.add(ctx, com.wellsey.rudder.data.ServiceType.SEERR, title, text, "Requests")
         if (!canNotify(ctx)) return
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_rudder)
@@ -146,6 +147,12 @@ object RequestAlerts {
             .putStringSet("seen", seen.toList().takeLast(500).toSet())
             .apply()
         val id = r.key.hashCode()
+        Inbox.add(
+            ctx, com.wellsey.rudder.data.ServiceType.SEERR,
+            "${r.requestedBy} requested ${if (r.tv) "a show" else "a film"}" + if (withActions) "" else " (auto-approved)",
+            r.title + (if (r.year.isNotBlank()) " (${r.year})" else "") + (if (r.seasonsLabel.isNotBlank()) " · ${r.seasonsLabel}" else ""),
+            "Requests",
+        )
         val open = openIntent(ctx, id)
         fun action(act: String, code: Int) = PendingIntent.getBroadcast(
             ctx, id + code,

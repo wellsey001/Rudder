@@ -102,6 +102,7 @@ object ServerAlerts {
     }
 
     private fun post(ctx: Context, type: ServiceType, title: String, lines: List<String>, tab: String, tag: String) {
+        Inbox.add(ctx, type, title, lines.take(6).joinToString("\n"), tab)
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val open = PendingIntent.getActivity(
             ctx, tag.hashCode(),

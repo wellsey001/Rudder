@@ -69,6 +69,11 @@ object DownloadAlerts {
 
     private fun post(ctx: Context, heading: String, titles: List<String>, group: String) {
         if (titles.isEmpty()) return
+        Inbox.add(
+            ctx, if (group == "ready") ServiceType.SONARR else ServiceType.QBITTORRENT,
+            if (titles.size == 1) heading else "$heading: ${titles.size} new", titles.take(6).joinToString(", ") + if (titles.size > 6) " and ${titles.size - 6} more" else "",
+            if (group == "ready") "Shows" else "Downloads",
+        )
         if (Build.VERSION.SDK_INT >= 33 &&
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return

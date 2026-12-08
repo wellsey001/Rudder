@@ -13,6 +13,7 @@ class RudderApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ServiceStore.init(this)
+        com.wellsey.rudder.notify.Inbox.init(this)
         Looks.init(this)
         com.wellsey.rudder.ui.screens.TabPrefs.init(this)
         com.wellsey.rudder.ui.screens.HomeCards.init(this)

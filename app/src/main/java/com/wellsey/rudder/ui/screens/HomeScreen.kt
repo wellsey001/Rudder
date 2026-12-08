@@ -115,6 +115,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                         ) { Icon(Icons.Rounded.Menu, "Your services", tint = Palette.Text) }
                         Spacer(Modifier.width(10.dp))
                         Text(if (evening) "Tonight" else "Today", color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        NotificationBell(nav)
                         IconButton(onClick = { nav.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Search everything", tint = Palette.Text) }
                         IconButton(onClick = { nav.open(Route.Settings) }) { Icon(Icons.Rounded.Settings, "Settings", tint = Palette.Dim) }
                     }
