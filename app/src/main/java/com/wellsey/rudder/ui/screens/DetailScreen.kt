@@ -164,6 +164,24 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
                         Progress(m.have.toFloat() / m.total, Modifier.padding(top = 10.dp), if (m.complete) Palette.Green else Palette.Accent)
                     }
 
+                    val folder = m.raw.optString("path")
+                    if (folder.isNotBlank()) {
+                        val file = m.raw.optJSONObject("movieFile")?.optString("relativePath").orEmpty()
+                        Column(
+                            Modifier.padding(top = 12.dp).fillMaxWidth().glass()
+                                .press {
+                                    ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                        .setPrimaryClip(android.content.ClipData.newPlainText("Folder", folder))
+                                    toast("Folder copied")
+                                }
+                                .padding(16.dp)
+                        ) {
+                            Text("Saved in", color = Palette.Dim, fontSize = 12.sp)
+                            Text(folder, color = Palette.Text, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+                            if (file.isNotBlank()) Text(file, color = Palette.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+
                     if (m.overview.isNotBlank()) {
                         SectionHeader("Overview")
                         Text(m.overview, color = Palette.Dim, fontSize = 15.sp, lineHeight = 22.sp)
@@ -174,7 +192,9 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
             if (m.kind == Kind.TV) {
                 items(m.seasons.sortedByDescending { it.number }, key = { "s" + it.number }) { s ->
                     Row(
-                        Modifier.press { nav.open(Route.Season(m.key, s.number)) }.padding(horizontal = 20.dp).offset(y = (-54).dp).fillMaxWidth().padding(bottom = 8.dp).glass()
+                        // Offset first so the tap area moves with the card (it used to sit 54dp below it).
+                        Modifier.offset(y = (-54).dp).padding(horizontal = 20.dp).fillMaxWidth().padding(bottom = 8.dp)
+                            .press { nav.open(Route.Season(m.key, s.number)) }.glass()
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
