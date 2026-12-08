@@ -147,10 +147,22 @@ object ServerPick {
     val jelly = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
 }
 
+/** Which half of Downloads to show when opened from somewhere (true = qBittorrent, false = Sonarr & Radarr queue). */
+object DownloadsPick {
+    val torrents = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+}
+
+/** Which half of Requests to show when opened from somewhere (true = Discover). */
+object RequestsPick {
+    val discover = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+}
+
 /** Where tapping a service in the menu takes you (and, for the Server tab, which half). */
 internal fun destination(t: ServiceType): Tab {
     if (t == ServiceType.JELLYSTAT) ServerPick.jelly.value = true
     if (t == ServiceType.UNRAID) ServerPick.jelly.value = false
+    if (t == ServiceType.QBITTORRENT) DownloadsPick.torrents.value = true
+    if (t == ServiceType.SEERR) RequestsPick.discover.value = false
     return tabFor(t)
 }
 

@@ -128,7 +128,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 if (pending.isNotEmpty()) {
                     item {
                         Row(
-                            Modifier.press { nav.tab(Tab.Requests) }.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            Modifier.press { nav.tab(destination(ServiceType.SEERR)) }.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
                                 .background(Palette.Accent.copy(alpha = 0.14f)).border(1.dp, Palette.Accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 14.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -148,7 +148,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 if (stuck > 0) {
                     item {
                         Row(
-                            Modifier.press { nav.tab(Tab.Downloads) }.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
+                            Modifier.press { DownloadsPick.torrents.value = false; nav.tab(Tab.Downloads) }.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -178,7 +178,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 if (watching.isNotEmpty()) {
                     item {
                         Row(
-                            Modifier.press { nav.tab(if (services.any { it.type == ServiceType.JELLYFIN }) Tab.Watch else Tab.Server) }.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
+                            Modifier.press { nav.tab(destination(if (services.any { it.type == ServiceType.JELLYFIN }) ServiceType.JELLYFIN else ServiceType.JELLYSTAT)) }.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
                                 
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -204,7 +204,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 }
                 item { HomeServiceCards(vm, nav, editCards) { editCards = false } }
 
-                item { Heading("Downloading now") { nav.tab(Tab.Downloads) } }
+                item { Heading("Downloading now") { DownloadsPick.torrents.value = downloading.isEmpty() && torrents.any { it.group == "Downloading" }; nav.tab(Tab.Downloads) } }
                 if (downloading.isEmpty()) {
                     item {
                         val t = transfer
@@ -220,7 +220,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(downloading, key = { "q" + it.serviceId + it.id }) { q ->
                                 val m = library.firstOrNull { it.serviceId == q.serviceId && it.id == q.mediaId }
-                                Column(Modifier.press { if (m != null) nav.open(Route.Detail(m.key)) else nav.tab(Tab.Downloads) }.width(112.dp)) {
+                                Column(Modifier.press { if (m != null) nav.open(Route.Detail(m.key)) else { DownloadsPick.torrents.value = false; nav.tab(Tab.Downloads) } }.width(112.dp)) {
                                     Box(Modifier.fillMaxWidth().height(164.dp)) {
                                         Poster(m?.poster, Modifier.fillMaxSize())
                                         if (m?.poster == null) {

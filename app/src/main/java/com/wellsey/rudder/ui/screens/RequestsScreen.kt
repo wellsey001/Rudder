@@ -59,6 +59,11 @@ private enum class ReqFilter(val label: String) { Pending("Waiting"), Approved("
 @Composable
 fun RequestsScreen(vm: RudderViewModel, nav: Nav) {
     var discover by rememberSaveable { mutableStateOf(false) }
+    val pick by RequestsPick.discover.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(pick) {
+        pick?.let { discover = it }
+        RequestsPick.discover.value = null
+    }
     if (discover) DiscoverPage(vm, nav) { discover = false } else RequestsList(vm) { discover = true }
 }
 

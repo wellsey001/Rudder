@@ -60,6 +60,11 @@ fun DownloadsScreen(vm: RudderViewModel) {
     val hasArr = vm.servicesFor(com.wellsey.rudder.data.Kind.TV).isNotEmpty() || vm.servicesFor(com.wellsey.rudder.data.Kind.MOVIE).isNotEmpty()
     val hasQbit = vm.qbit().isNotEmpty()
     var showTorrents by rememberSaveable { mutableStateOf(!hasArr && hasQbit) }
+    val pick by DownloadsPick.torrents.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(pick) {
+        pick?.let { showTorrents = (it && hasQbit) || !hasArr }
+        DownloadsPick.torrents.value = null
+    }
     val header: @Composable () -> Unit = {
         ScreenTitle("Downloads")
         if (hasArr && hasQbit) {
