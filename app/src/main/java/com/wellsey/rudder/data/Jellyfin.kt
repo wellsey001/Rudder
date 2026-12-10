@@ -129,6 +129,12 @@ class JellyfinClient(private val s: ServiceConfig) {
         )
     }
 
+    /** Films, shows and episodes in the library. */
+    suspend fun counts(): Triple<Int, Int, Int> {
+        val c = JSONObject(call("GET", "/Items/Counts"))
+        return Triple(c.optInt("MovieCount"), c.optInt("SeriesCount"), c.optInt("EpisodeCount"))
+    }
+
     suspend fun sessions(): List<JSession> {
         val a = JSONArray(call("GET", "/Sessions?activeWithinSeconds=960"))
         return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->

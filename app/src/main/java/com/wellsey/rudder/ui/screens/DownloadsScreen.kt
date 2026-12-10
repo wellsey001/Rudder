@@ -80,7 +80,7 @@ fun DownloadsScreen(vm: RudderViewModel) {
     val torrentApps = services.filter { it.type.isTorrent }
     val usenetApps = services.filter { it.type.isUsenet }
     val views = buildList {
-        if (hasArr) add("queue" to "Sonarr & Radarr")
+        if (hasArr) add("queue" to listOfNotNull("Sonarr".takeIf { vm.servicesFor(com.wellsey.rudder.data.Kind.TV).isNotEmpty() }, "Radarr".takeIf { vm.servicesFor(com.wellsey.rudder.data.Kind.MOVIE).isNotEmpty() }, "Lidarr".takeIf { vm.lidarr().isNotEmpty() }).let { if (it.size == 3) "Queue" else it.joinToString(" & ") })
         if (torrentApps.isNotEmpty()) add("torrents" to (torrentApps.map { it.type.label }.distinct().singleOrNull() ?: "Torrents"))
         if (usenetApps.isNotEmpty()) add("usenet" to (usenetApps.map { it.type.label }.distinct().singleOrNull() ?: "Usenet"))
     }.ifEmpty { listOf("queue" to "Sonarr & Radarr") }

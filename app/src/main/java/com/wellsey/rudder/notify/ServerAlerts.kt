@@ -86,14 +86,14 @@ object ServerAlerts {
         }
 
         if (stuckEnabled(ctx)) {
-            services.filter { it.type.isArr }.forEach { s ->
+            services.filter { it.type.isArr || it.type == ServiceType.LIDARR }.forEach { s ->
                 val stuck = runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()).filter { it.stuck }
                 stuck.forEach { now += "stuck:${s.id}:${it.downloadId}" }
                 val fresh = stuck.filter { "stuck:${s.id}:${it.downloadId}" !in before }
                 if (fresh.isNotEmpty()) {
                     post(
                         ctx, s.type, "${fresh.size} ${if (fresh.size == 1) "download needs" else "downloads need"} a hand",
-                        fresh.map { "${it.title}: ${it.problem ?: "waiting to be imported"}" }, "Downloads", "stuck:${s.id}"
+                        fresh.map { "${it.title}: ${it.problem ?: "waiting to be imported"}" }, if (s.type == ServiceType.LIDARR) "Music" else "Downloads", "stuck:${s.id}"
                     )
                 }
             }

@@ -238,7 +238,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                                         }
                                     }
                                     Progress(q.progress, Modifier.padding(top = 6.dp))
-                                    val what = if (q.kind == Kind.TV) q.detail.substringBefore(" · ") else "Film"
+                                    val what = when (q.kind) { Kind.TV -> q.detail.substringBefore(" · "); Kind.MUSIC -> q.detail; Kind.MOVIE -> "Film" }
                                     Text(
                                         "$what · ${Fmt.timeLeft(q.timeLeft).ifBlank { "${(q.progress * 100).toInt()}%" }}",
                                         color = Palette.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp)
@@ -271,7 +271,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 items(week, key = { "c" + it.serviceId + it.mediaId + it.detail + it.date }) { c ->
                     val d = Fmt.localDate(c.date)
                     Row(
-                        Modifier.press { nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }.fillMaxWidth()
+                        Modifier.press { if (c.kind == Kind.MUSIC) nav.tab(Tab.Music) else nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }.fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -285,7 +285,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                         Column(Modifier.weight(1f)) {
                             Text(c.title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                if (c.kind == Kind.TV) "${c.detail.substringBefore(" · ")} · ${Fmt.time(c.date)}" else "Film · ${c.detail}",
+                                when (c.kind) { Kind.TV -> "${c.detail.substringBefore(" · ")} · ${Fmt.time(c.date)}"; Kind.MUSIC -> "Album · ${c.detail}"; Kind.MOVIE -> "Film · ${c.detail}" },
                                 color = Palette.Dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }

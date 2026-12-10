@@ -90,6 +90,8 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun of(type: ServiceType) = services.value.filter { it.type == type }
     private fun arr() = services.value.filter { it.type.isArr }
+    /** Sonarr, Radarr and Lidarr: everything with a download queue and a calendar. */
+    private fun queueApps() = services.value.filter { it.type.isArr || it.type == ServiceType.LIDARR }
     fun seerr() = of(ServiceType.SEERR)
     fun qbit() = of(ServiceType.QBITTORRENT)
     /** qBittorrent, Transmission and Deluge. */
@@ -142,13 +144,15 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             val online = statuses.awaitAll().toMap()
             _status.value = online
             val up = arr().filter { online[it.id]?.online == true }
+            val upAll = queueApps().filter { online[it.id]?.online == true }
             val lib = up.map { s -> async { runCatching { ArrClient(s).library() }.getOrDefault(emptyList()) } }
-            val cal = up.map { s -> async { runCatching { ArrClient(s).calendar() }.getOrDefault(emptyList()) } }
-            val q = up.map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }
+            val cal = upAll.map { s -> async { runCatching { ArrClient(s).calendar() }.getOrDefault(emptyList()) } }
+            val q = upAll.map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }
             launch { refreshRequests() }
             launch { refreshTorrents() }
             launch { refreshUsenet() }
             launch { refreshMusic() }
+            launch { refreshSummaries() }
             launch { refreshServer() }
             refreshIndexers()
             refreshJellyfin()
@@ -198,7 +202,7 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     /** Just the download queue, for frequent refreshes while you're watching it. */
     fun refreshQueue() {
         viewModelScope.launch {
-            _queue.value = arr().map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
+            _queue.value = queueApps().map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
             touched()
         }
     }
@@ -279,7 +283,7 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
         val start = ym.atDay(1).atStartOfDay(zone).toInstant().minusSeconds(86_400)
         val end = ym.atEndOfMonth().plusDays(2).atStartOfDay(zone).toInstant()
         viewModelScope.launch {
-            val items = arr().map { s -> async { runCatching { ArrClient(s).calendarBetween(start, end) }.getOrDefault(emptyList()) } }
+            val items = queueApps().map { s -> async { runCatching { ArrClient(s).calendarBetween(start, end) }.getOrDefault(emptyList()) } }
                 .awaitAll().flatten().sortedBy { it.date }
             _months.value = _months.value + (ym to items)
         }
@@ -413,6 +417,22 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
         val s = ServiceStore.get(serviceId) ?: return done("That service no longer exists")
         val c = com.wellsey.rudder.data.UsenetClient.of(s) ?: return done("Not a Usenet app")
         run(done, { viewModelScope.launch { refreshUsenet() } }) { block(c) }
+    }
+
+    // ---- Home card numbers for the newer services ----
+    private val _summaries = MutableStateFlow<Map<String, com.wellsey.rudder.data.Summary>>(emptyMap())
+    val summaries: StateFlow<Map<String, com.wellsey.rudder.data.Summary>> = _summaries
+
+    suspend fun refreshSummaries() {
+        val list = services.value.filter { it.type in com.wellsey.rudder.data.Summaries.types }
+        val got = list.map { s ->
+            viewModelScope.async {
+                s.id to (runCatching { com.wellsey.rudder.data.Summaries.of(s) }.getOrElse { e ->
+                    com.wellsey.rudder.data.Summary("–", "", "Couldn't get the numbers: ${com.wellsey.rudder.data.Http.friendly(e)}", warn = true)
+                })
+            }
+        }.awaitAll()
+        _summaries.value = got.filterNotNull().mapNotNull { (id, v) -> v?.let { id to it } }.toMap()
     }
 
     // ---- Music (Lidarr) ----

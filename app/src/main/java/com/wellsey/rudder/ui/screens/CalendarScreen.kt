@@ -60,6 +60,7 @@ import java.util.Locale
 
 private val EpisodeDot = Color(0xFF7CC4FF)
 private val FilmDot = Color(0xFFFFC861)
+private val AlbumDot = Color(0xFF6EE7A8)
 private val MonthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.UK)
 private val DayFmt = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK)
 
@@ -130,6 +131,7 @@ fun MonthCalendarScreen(vm: RudderViewModel, nav: Nav, showBack: Boolean) {
                 Pill("Everything", filter == null) { filter = null }
                 Pill("Episodes", filter == Kind.TV.name) { filter = Kind.TV.name }
                 Pill("Films", filter == Kind.MOVIE.name) { filter = Kind.MOVIE.name }
+                if (months.values.any { l -> l.any { it.kind == Kind.MUSIC } }) Pill("Albums", filter == Kind.MUSIC.name) { filter = Kind.MUSIC.name }
             }
             Row(Modifier.padding(top = 14.dp)) {
                 listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN").forEach {
@@ -161,7 +163,7 @@ fun MonthCalendarScreen(vm: RudderViewModel, nav: Nav, showBack: Boolean) {
             )
             if (dayItems.isEmpty()) Text("Nothing out on this day. Tap a day with a dot.", color = Palette.Dim, fontSize = 15.sp)
         }
-        items(dayItems, key = { "d" + it.serviceId + it.mediaId + it.detail + it.date }) { c -> DayRow(c, today) { nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) } }
+        items(dayItems, key = { "d" + it.serviceId + it.mediaId + it.detail + it.date }) { c -> DayRow(c, today) { if (c.kind == Kind.MUSIC) nav.tab(Tab.Music) else nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) } }
     }
 }
 
@@ -192,7 +194,7 @@ private fun DayCell(d: LocalDate, items: List<CalItem>, inMonth: Boolean, select
             items.take(3).forEach { c ->
                 Box(
                     Modifier.size(6.dp).clip(CircleShape).background(
-                        if (selected) Palette.OnAccent else (if (c.kind == Kind.TV) EpisodeDot else FilmDot).copy(alpha = if (inMonth) 1f else 0.4f)
+                        if (selected) Palette.OnAccent else (when (c.kind) { Kind.TV -> EpisodeDot; Kind.MUSIC -> AlbumDot; Kind.MOVIE -> FilmDot }).copy(alpha = if (inMonth) 1f else 0.4f)
                     )
                 )
             }
@@ -216,6 +218,7 @@ private fun DayRow(c: CalItem, today: LocalDate, onClick: () -> Unit) {
         c.hasFile -> "Got it" to Palette.Green
         day.isBefore(today) -> "Missing" to Palette.Red
         c.kind == Kind.TV -> Fmt.time(c.date) to Palette.Dim
+        c.kind == Kind.MUSIC -> (if (c.hasFile) "Got it" else "Out") to (if (c.hasFile) Palette.Green else Palette.Dim)
         else -> "Coming" to Palette.Dim
     }
     Row(Modifier.press(onClick = onClick).fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -223,7 +226,7 @@ private fun DayRow(c: CalItem, today: LocalDate, onClick: () -> Unit) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(c.title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (c.kind == Kind.TV) c.detail else "Film · ${c.detail}", color = Palette.Dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(when (c.kind) { Kind.TV -> c.detail; Kind.MUSIC -> "Album · ${c.detail}"; Kind.MOVIE -> "Film · ${c.detail}" }, color = Palette.Dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
             badge, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold,

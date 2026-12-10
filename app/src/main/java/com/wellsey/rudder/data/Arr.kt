@@ -8,7 +8,7 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-enum class Kind { TV, MOVIE }
+enum class Kind { TV, MOVIE, MUSIC }
 
 data class Season(val number: Int, val monitored: Boolean, val have: Int, val total: Int)
 
@@ -135,7 +135,8 @@ class ArrClient(private val s: ServiceConfig) {
     private val tv = s.type == ServiceType.SONARR
     /** Lidarr speaks v1 of the same API. */
     private val api = if (s.type == ServiceType.LIDARR) "/api/v1" else "/api/v3"
-    private val kind = if (tv) Kind.TV else Kind.MOVIE
+    private val music = s.type == ServiceType.LIDARR
+    private val kind = if (tv) Kind.TV else if (music) Kind.MUSIC else Kind.MOVIE
     private val items = if (tv) "series" else "movie"
 
     private suspend fun call(method: String, path: String, body: String? = null, timeoutMs: Int = 12_000): String {
@@ -206,12 +207,22 @@ class ArrClient(private val s: ServiceConfig) {
     }
 
     suspend fun calendarBetween(start: Instant, end: Instant): List<CalItem> {
-        val extra = if (tv) "&includeSeries=true" else ""
-        val a = JSONArray(call("GET", "/api/v3/calendar?start=$start&end=$end$extra"))
+        val extra = if (tv) "&includeSeries=true" else if (music) "&includeArtist=true" else ""
+        val a = JSONArray(call("GET", "$api/calendar?start=$start&end=$end$extra"))
         val out = ArrayList<CalItem>()
         for (i in 0 until a.length()) {
             val o = a.getJSONObject(i)
-            if (tv) {
+            if (music) {
+                // Lidarr's calendar is albums by release date.
+                val date = parseInstant(o.optString("releaseDate")) ?: continue
+                val artist = o.optJSONObject("artist")
+                val have = (o.optJSONObject("statistics")?.optInt("trackFileCount") ?: 0) > 0
+                out += CalItem(
+                    s.id, kind, o.optInt("artistId"), artist?.optString("artistName") ?: "Album",
+                    o.optString("title") + (o.optString("albumType").takeIf { it.isNotBlank() && it != "Album" }?.let { " ($it)" } ?: ""),
+                    date, image(o, "cover") ?: artist?.let { image(it, "poster") }, have
+                )
+            } else if (tv) {
                 val series = o.optJSONObject("series")
                 val date = parseInstant(o.optString("airDateUtc")) ?: continue
                 out += CalItem(
@@ -232,14 +243,17 @@ class ArrClient(private val s: ServiceConfig) {
     }
 
     suspend fun queue(): List<QueueItem> {
-        val extra = if (tv) "&includeSeries=true&includeEpisode=true" else "&includeMovie=true"
-        val records = JSONObject(call("GET", "/api/v3/queue?page=1&pageSize=100$extra")).optJSONArray("records") ?: return emptyList()
+        val extra = if (tv) "&includeSeries=true&includeEpisode=true" else if (music) "&includeArtist=true&includeAlbum=true" else "&includeMovie=true"
+        val records = JSONObject(call("GET", "$api/queue?page=1&pageSize=100$extra")).optJSONArray("records") ?: return emptyList()
         return (0 until records.length()).map { records.getJSONObject(it) }.map { o ->
             val size = o.optDouble("size", 0.0).toLong()
             val left = o.optDouble("sizeleft", 0.0).toLong()
             val title: String
             val detail: String
-            if (tv) {
+            if (music) {
+                title = o.optJSONObject("artist")?.optString("artistName") ?: o.optString("title")
+                detail = o.optJSONObject("album")?.optString("title") ?: o.optString("title")
+            } else if (tv) {
                 title = o.optJSONObject("series")?.optString("title") ?: o.optString("title")
                 val ep = o.optJSONObject("episode")
                 detail = if (ep != null) "S%02dE%02d · %s".format(ep.optInt("seasonNumber"), ep.optInt("episodeNumber"), ep.optString("title")) else o.optString("title")
@@ -257,7 +271,7 @@ class ArrClient(private val s: ServiceConfig) {
                 size, left, o.optString("timeleft"),
                 o.optString("trackedDownloadState").ifBlank { o.optString("status") },
                 problem, o.optString("downloadClient"),
-                if (tv) o.optInt("seriesId") else o.optInt("movieId"),
+                if (tv) o.optInt("seriesId") else if (music) o.optInt("artistId") else o.optInt("movieId"),
                 o.optString("downloadId"),
             )
         }

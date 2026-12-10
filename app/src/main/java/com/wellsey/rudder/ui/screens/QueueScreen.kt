@@ -139,7 +139,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
                     }
                     if (q.stuck && q.downloadId.isNotBlank()) {
                         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            com.wellsey.rudder.ui.components.Pill("Fix import", true) { fixing = q }
+                            if (q.kind != com.wellsey.rudder.data.Kind.MUSIC) com.wellsey.rudder.ui.components.Pill("Fix import", true) { fixing = q }
                             com.wellsey.rudder.ui.components.Pill("Remove", false) { removing = q }
                         }
                     }
@@ -154,7 +154,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
         AlertDialog(
             onDismissRequest = { fixAll = false },
             title = { Text("Fix ${stuck.size} stuck downloads?") },
-            text = { Text("Each is removed and blocklisted, so Sonarr and Radarr look for a different release. You'll have a few seconds to undo.", color = Palette.Dim, fontSize = 14.sp) },
+            text = { Text("Each is removed and blocklisted, so Sonarr, Radarr and Lidarr look for a different release. You'll have a few seconds to undo.", color = Palette.Dim, fontSize = 14.sp) },
             confirmButton = { TextButton(onClick = { fixAll = false; removeLater(stuck, true) }) { Text("Fix them") } },
             dismissButton = { TextButton(onClick = { fixAll = false }) { Text("Cancel") } }
         )
@@ -204,7 +204,7 @@ private fun FixImportDialog(vm: RudderViewModel, q: QueueItem, onClose: () -> Un
             error = com.wellsey.rudder.data.Http.friendly(e)
         }
     }
-    val app = if (q.kind == com.wellsey.rudder.data.Kind.TV) "Sonarr" else "Radarr"
+    val app = when (q.kind) { com.wellsey.rudder.data.Kind.TV -> "Sonarr"; com.wellsey.rudder.data.Kind.MUSIC -> "Lidarr"; com.wellsey.rudder.data.Kind.MOVIE -> "Radarr" }
     val matched = files.orEmpty().filter { it.matched }
     AlertDialog(
         onDismissRequest = onClose,
@@ -218,7 +218,7 @@ private fun FixImportDialog(vm: RudderViewModel, q: QueueItem, onClose: () -> Un
                     else -> {
                         Text(
                             if (matched.isNotEmpty()) "$app recognised ${matched.size} of ${files!!.size} files. Import moves them into your library."
-                            else "$app couldn't tell which ${if (q.kind == com.wellsey.rudder.data.Kind.TV) "episodes" else "film"} these are. Match them in $app under Activity → Queue → Manual Import.",
+                            else "$app couldn't tell which ${if (q.kind == com.wellsey.rudder.data.Kind.TV) "episodes" else if (q.kind == com.wellsey.rudder.data.Kind.MUSIC) "tracks" else "film"} these are. Match them in $app under Activity → Queue → Manual Import.",
                             color = Palette.Dim, fontSize = 14.sp
                         )
                         files!!.take(8).forEach { f ->

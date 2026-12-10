@@ -176,6 +176,7 @@ private fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
     val unraid by vm.unraid.collectAsState()
     val usenet by vm.usenet.collectAsState()
     val artists by vm.artists.collectAsState()
+    val summaries by vm.summaries.collectAsState()
 
     val st = status[s.id] ?: return Card("…", "", "Checking…")
     if (!st.online) return Card("—", "", st.error ?: "Can't reach it", bad = true)
@@ -236,14 +237,11 @@ private fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
             val missing = mine.filter { it.monitored }.sumOf { (it.tracks - it.haveTracks).coerceAtLeast(0) }
             Card("${mine.size}", "artists", if (missing > 0) "$missing tracks missing" else "All caught up", warn = missing > 0)
         }
-        ServiceType.BAZARR -> Card("✓", "", "Subtitles: missing and recent")
-        ServiceType.JACKETT, ServiceType.NZBHYDRA -> Card("✓", "", "Search your indexers")
-        ServiceType.PLEX, ServiceType.EMBY -> Card("✓", "", "Watching, new and continue")
-        ServiceType.TAUTULLI -> Card("✓", "", "Plex watch stats")
-        ServiceType.TDARR -> Card("✓", "", "Conversion queue and savings")
-        ServiceType.UPTIME_KUMA -> Card("✓", "", "Is everything up?")
-        ServiceType.PORTAINER -> Card("✓", "", "Containers")
-        ServiceType.AUDIOBOOKSHELF -> Card("✓", "", "Audiobooks and listening")
+        ServiceType.BAZARR, ServiceType.JACKETT, ServiceType.NZBHYDRA, ServiceType.PLEX, ServiceType.EMBY, ServiceType.TAUTULLI,
+        ServiceType.TDARR, ServiceType.UPTIME_KUMA, ServiceType.PORTAINER, ServiceType.AUDIOBOOKSHELF -> {
+            val sum = summaries[s.id]
+            if (sum == null) Card("…", "", "Loading…") else Card(sum.big, sum.label, sum.line, warn = sum.warn)
+        }
         ServiceType.UNRAID -> {
             val u = unraid
             if (u == null) Card("…", "", "Loading…") else {
