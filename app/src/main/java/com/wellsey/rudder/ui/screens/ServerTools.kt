@@ -221,7 +221,7 @@ fun PortainerView(vm: RudderViewModel, s: ServiceConfig, header: @Composable () 
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(c.name, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(c.status, c.endpoint.takeIf { multi }).joinToString(" · "), color = Palette.Dim, fontSize = 12.sp, maxLines = 1)
-                    Text(c.image, color = Palette.Faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(c.image, color = Palette.Faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (c.running) {
                     IconButton(onClick = { com.wellsey.rudder.ui.components.Undo.later("Restarting ${c.name}", emptySet()) { act(c, "restart"); null } }) { Icon(Icons.Rounded.RestartAlt, "Restart", tint = Palette.Dim) }

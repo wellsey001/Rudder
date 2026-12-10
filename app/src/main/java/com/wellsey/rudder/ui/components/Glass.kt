@@ -140,11 +140,17 @@ fun Wordmark(subtitle: String?, modifier: Modifier = Modifier, spinning: Boolean
 fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
     Column(modifier.padding(top = 8.dp, bottom = 12.dp)) {
         SectionBack()
-        Text(title, color = Palette.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        val search = LocalOpenSearch.current
+        if (search == null) Text(title, color = Palette.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        else Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Palette.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            IconButton(onClick = search) { Icon(androidx.compose.material.icons.Icons.Rounded.Search, "Search everything", tint = Palette.Text) }
+        }
         if (subtitle != null) Text(subtitle, color = Palette.Dim, fontSize = 15.sp)
         // On a tab: the pages inside it, when it last updated, and any of its services that can't be reached.
         SectionSwitchRow()
         LocalTabInfo.current?.let { TabInfoLines(it) }
+        FirstTimeHint()
     }
 }
 
@@ -200,6 +206,9 @@ fun Poster(url: String?, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
         if (url != null) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }
+
+/** Set on tabs: a search button beside every page's title. */
+val LocalOpenSearch = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 
 @Composable
 fun Pill(text: String, on: Boolean, onClick: () -> Unit) {

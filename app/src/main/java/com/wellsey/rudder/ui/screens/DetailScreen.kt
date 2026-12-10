@@ -144,7 +144,7 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ActionPill(
                             if (m.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            if (m.monitored) "Monitored" else "Not monitored", m.monitored, Modifier.weight(1f)
+                            if (m.monitored) "Auto-download on" else "Auto-download off", m.monitored, Modifier.weight(1f)
                         ) {
                             if (!busy) {
                                 busy = true
@@ -253,15 +253,15 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
             title = { Text("Search for ${m.title}") },
             text = {
                 Column {
-                    Text("Missing episodes Sonarr is watching for, or every episode that's aired but isn't downloaded, watched for or not.", color = Palette.Dim, fontSize = 14.sp)
+                    Text("Just the missing episodes set to auto-download, or every episode that's aired but isn't downloaded yet.", color = Palette.Dim, fontSize = 14.sp)
                 }
             },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(onClick = {
                         searchChoice = false
-                        vm.act(m.serviceId, { err -> toast(err ?: "Searching for monitored episodes") }, refresh = false) { it.search(m) }
-                    }) { Text("Monitored missing") }
+                        vm.act(m.serviceId, { err -> toast(err ?: "Searching for missing episodes") }, refresh = false) { it.search(m) }
+                    }) { Text("Auto-download ones") }
                     TextButton(onClick = {
                         searchChoice = false
                         vm.act(m.serviceId, { err -> if (err != null) toast(err) }, refresh = false) { c ->

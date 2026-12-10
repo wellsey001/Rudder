@@ -156,7 +156,7 @@ private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
                                 Modifier.size(22.dp).clip(CircleShape).background(Palette.Accent.copy(alpha = 0.2f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(r.requestedBy.take(1).uppercase(), color = Palette.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(r.requestedBy.take(1).uppercase(), color = Palette.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.width(6.dp))
                             Text("${r.requestedBy} · ${Fmt.ago(r.createdAt)}", color = Palette.Dim, fontSize = 13.sp, maxLines = 1)

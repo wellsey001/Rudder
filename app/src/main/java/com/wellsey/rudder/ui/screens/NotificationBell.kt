@@ -63,7 +63,7 @@ fun NotificationBell(nav: Nav) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(16.dp).clip(CircleShape).background(Palette.Accent),
                 contentAlignment = Alignment.Center
-            ) { Text(if (unread > 9) "9+" else "$unread", color = Palette.Bg, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold) }
+            ) { Text(if (unread > 9) "9+" else "$unread", color = Palette.Bg, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold) }
         }
     }
 
@@ -118,6 +118,6 @@ private fun InboxRow(item: InboxItem, onOpen: () -> Unit, onDismiss: () -> Unit)
             if (item.text.isNotBlank()) Text(item.text, color = Palette.Dim, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
             Text(Fmt.ago(Instant.ofEpochMilli(item.time)), color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         }
-        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Close, "Dismiss", tint = Palette.Faint, modifier = Modifier.size(18.dp)) }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Close, "Dismiss", tint = Palette.Faint, modifier = Modifier.size(18.dp)) }
     }
 }

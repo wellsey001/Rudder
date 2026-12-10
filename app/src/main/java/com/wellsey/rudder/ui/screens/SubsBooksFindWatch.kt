@@ -180,7 +180,7 @@ fun BooksScreen(vm: RudderViewModel) {
                             Box(Modifier.weight(1f).fillMaxHeight((m.toFloat() / max).coerceAtLeast(0.04f)).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(Palette.Accent.copy(alpha = if (m == max) 1f else 0.5f)))
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { d.week.forEach { (day, _) -> Text(day, color = Palette.Faint, fontSize = 11.sp, modifier = Modifier.weight(1f)) } }
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp)) { d.week.forEach { (day, _) -> Text(day, color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.weight(1f)) } }
                 }
             }
             if (d.inProgress.isNotEmpty()) {

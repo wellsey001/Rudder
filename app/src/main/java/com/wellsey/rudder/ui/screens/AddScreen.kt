@@ -182,7 +182,7 @@ private fun AddDialog(vm: RudderViewModel, serviceId: String, m: Media, onDone: 
                     }
                 }
                 if (m.kind == Kind.TV) {
-                    Text("Monitor", color = Palette.Dim, fontSize = 13.sp)
+                    Text("Auto-download", color = Palette.Dim, fontSize = 13.sp)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         MONITOR_OPTIONS.forEach { (value, label) -> Pill(label, monitor == value) { monitor = value } }
                     }

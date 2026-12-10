@@ -373,8 +373,8 @@ private fun LazyListScope.jellyItems(j: JellyStats?, days: Int, onDays: (Int) ->
         Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
             Bars(j.overTime.map { it.second }, Modifier.fillMaxWidth().height(90.dp))
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text(j.overTime.first().first, color = Palette.Faint, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                Text(j.overTime.last().first, color = Palette.Faint, fontSize = 11.sp)
+                Text(j.overTime.first().first, color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text(j.overTime.last().first, color = Palette.Faint, fontSize = 12.sp)
             }
         }
     }
@@ -383,7 +383,7 @@ private fun LazyListScope.jellyItems(j: JellyStats?, days: Int, onDays: (Int) ->
         Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
             Bars(j.byDay.map { it.second }, Modifier.fillMaxWidth().height(80.dp))
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                j.byDay.forEach { (d, _) -> Text(d.take(3), color = Palette.Faint, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+                j.byDay.forEach { (d, _) -> Text(d.take(3), color = Palette.Faint, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
             }
         }
     }
@@ -394,7 +394,7 @@ private fun LazyListScope.jellyItems(j: JellyStats?, days: Int, onDays: (Int) ->
         Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
             Bars(counts, Modifier.fillMaxWidth().height(70.dp))
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                listOf("12am", "6am", "12pm", "6pm").forEach { Text(it, color = Palette.Faint, fontSize = 11.sp, modifier = Modifier.weight(1f)) }
+                listOf("12am", "6am", "12pm", "6pm").forEach { Text(it, color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.weight(1f)) }
             }
             Text("Busiest around ${hourLabel(peak)}", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         }
@@ -464,7 +464,7 @@ private fun LazyListScope.jellyItems(j: JellyStats?, days: Int, onDays: (Int) ->
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${l.plays} plays", color = Palette.Dim, fontSize = 13.sp)
-                            if (l.hours > 0) Text("%.0fh · $period".format(l.hours), color = Palette.Faint, fontSize = 11.sp)
+                            if (l.hours > 0) Text("%.0fh · $period".format(l.hours), color = Palette.Faint, fontSize = 12.sp)
                         }
                     }
                 }

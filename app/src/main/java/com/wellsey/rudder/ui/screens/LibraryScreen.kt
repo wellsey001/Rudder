@@ -59,7 +59,7 @@ private enum class LFilter { All, Missing, Unmonitored, Airing, Complete }
 private fun LFilter.label(kind: Kind) = when (this) {
     LFilter.All -> "All"
     LFilter.Missing -> "Missing"
-    LFilter.Unmonitored -> "Unmonitored"
+    LFilter.Unmonitored -> "Auto-download off"
     LFilter.Airing -> if (kind == Kind.TV) "Still airing" else "Coming soon"
     LFilter.Complete -> if (kind == Kind.TV) "Complete" else "Downloaded"
 }
@@ -150,7 +150,7 @@ private fun PosterTile(m: Media, onLong: () -> Unit, onClick: () -> Unit) {
             }
             if (badge != null) {
                 Text(
-                    badge.first, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    badge.first, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(badge.second).padding(horizontal = 7.dp, vertical = 2.dp)
                 )
             }

@@ -192,6 +192,22 @@ sealed interface Route {
 /** A request from outside (e.g. a notification) to show a tab. [id] makes repeats count. */
 data class OpenTab(val name: String, val id: Long = System.nanoTime(), val route: Route? = null)
 
+/** One line explaining each page, shown the first time you open it. */
+private fun hintFor(t: Tab): String? = when (t) {
+    Tab.Shows -> "Your shows. Long-press a poster for quick actions like searching or turning auto-download on or off."
+    Tab.Films -> "Your films. Long-press a poster to search for it, play it or change auto-download."
+    Tab.Music -> "Your artists from Lidarr. Tap one to see its albums, or long-press for quick actions."
+    Tab.Books -> "What you're listening to in Audiobookshelf, and your libraries."
+    Tab.Downloads -> "Everything downloading, in one place. Swipe a download to pause or remove it, and long-press for more."
+    Tab.Watch -> "Who's watching right now, and what to carry on with."
+    Tab.Calendar -> "New episodes, films and albums coming up. Tap a day to see what's on it."
+    Tab.Requests -> "What people have asked for. Approve or decline here, or long-press a request."
+    Tab.ServerHub -> "Everything that looks after your server. Tap a card to open it; Back brings you here."
+    Tab.Indexers -> "Indexers are the sites your apps search for downloads. This shows which are working, and lets you search them all."
+    Tab.Subtitles -> "Subtitles Bazarr is still looking for. Tap one to search again."
+    else -> null
+}
+
 /** The app's [Nav], for screens deep inside a tab that aren't handed one. */
 val LocalNav = androidx.compose.runtime.staticCompositionLocalOf<Nav?> { null }
 
@@ -270,7 +286,9 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                         backLabel = "Server",
                     )
                     saved.SaveableStateProvider(t.name) {
-                        androidx.compose.runtime.CompositionLocalProvider(com.wellsey.rudder.ui.components.LocalSectionSwitch provides switch, LocalNav provides nav) {
+                        androidx.compose.runtime.CompositionLocalProvider(com.wellsey.rudder.ui.components.LocalSectionSwitch provides switch, LocalNav provides nav,
+                            com.wellsey.rudder.ui.components.LocalOpenSearch provides { nav.open(Route.Search) },
+                            com.wellsey.rudder.ui.components.LocalPageHint provides hintFor(t)?.let { com.wellsey.rudder.ui.components.PageHint(t.name, it) }) {
                             TabFrame(vm, t) {
                                 when (t) {
                                     Tab.Home -> HomeScreen(vm, nav)

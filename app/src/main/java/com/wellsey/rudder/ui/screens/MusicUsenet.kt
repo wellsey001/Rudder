@@ -311,7 +311,7 @@ fun UsenetList(vm: RudderViewModel, header: @Composable () -> Unit) {
 
 // ---------- Music (Lidarr) ----------
 
-private enum class MFilter(val label: String) { All("All"), Missing("Missing"), Unmonitored("Unmonitored") }
+private enum class MFilter(val label: String) { All("All"), Missing("Missing"), Unmonitored("Auto-download off") }
 
 @Composable
 fun MusicScreen(vm: RudderViewModel, nav: Nav) {
@@ -361,7 +361,7 @@ fun MusicScreen(vm: RudderViewModel, nav: Nav) {
                             Column {
                                 Text("${d.title} · ${d.detail}", color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Progress(d.progress, Modifier.padding(top = 4.dp))
-                                Text(listOf(d.status, Fmt.timeLeft(d.timeLeft)).filter { it.isNotBlank() }.joinToString(" · "), color = Palette.Faint, fontSize = 11.sp)
+                                Text(listOf(d.status, Fmt.timeLeft(d.timeLeft)).filter { it.isNotBlank() }.joinToString(" · "), color = Palette.Faint, fontSize = 12.sp)
                             }
                         }
                     }
@@ -383,11 +383,11 @@ fun MusicScreen(vm: RudderViewModel, nav: Nav) {
                             }) {
                                 Poster(a.image, Modifier.width(104.dp).height(104.dp))
                                 Text(a.title, color = Palette.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                                Text(a.artist, color = Palette.Dim, fontSize = 11.sp, maxLines = 1)
+                                Text(a.artist, color = Palette.Dim, fontSize = 12.sp, maxLines = 1)
                             }
                         }
                     }
-                    Text("Tap an album to search for it.", color = Palette.Faint, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("Tap an album to search for it.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 SectionHeader("Artists")
                 SearchField(query, { query = it }, "Search your artists")
@@ -402,7 +402,7 @@ fun MusicScreen(vm: RudderViewModel, nav: Nav) {
                 Box {
                     Poster(a.image, Modifier.fillMaxWidth().aspectRatio(1f))
                     if (!a.monitored || (a.monitored && !a.complete && a.tracks > 0)) Text(
-                        if (!a.monitored) "Unmonitored" else "${a.tracks - a.haveTracks} missing", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        if (!a.monitored) "Auto-download off" else "${a.tracks - a.haveTracks} missing", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(if (!a.monitored) Color(0xCC444C5C) else Palette.Red.copy(alpha = 0.9f)).padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
@@ -464,8 +464,8 @@ private fun ArtistPage(vm: RudderViewModel, a: Artist, nav: Nav, onBack: () -> U
                     }
                 }
                 Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill(if (a.monitored) "Monitored" else "Not monitored", a.monitored) {
-                        vm.viewModelScopeLaunch(ctx, if (a.monitored) "No longer monitored" else "Monitored") { c.setArtistMonitored(a.id, !a.monitored); vm.refreshMusic() }
+                    Pill(if (a.monitored) "Auto-download on" else "Auto-download off", a.monitored) {
+                        vm.viewModelScopeLaunch(ctx, if (a.monitored) "Auto-download off" else "Auto-download on") { c.setArtistMonitored(a.id, !a.monitored); vm.refreshMusic() }
                     }
                     Pill("Search missing", false) { vm.viewModelScopeLaunch(ctx, "Searching for ${a.name}") { c.searchArtist(a.id) } }
                 }
@@ -484,8 +484,8 @@ private fun ArtistPage(vm: RudderViewModel, a: Artist, nav: Nav, onBack: () -> U
                             color = if (al.monitored && !al.complete && al.tracks > 0) Palette.Amber else Palette.Dim, fontSize = 12.sp
                         )
                         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Text(if (al.monitored) "Monitored" else "Unmonitored", color = if (al.monitored) Palette.Accent else Palette.Faint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.press { vm.viewModelScopeLaunch(ctx, if (al.monitored) "Unmonitored" else "Monitored") { c.setAlbumMonitored(listOf(al.id), !al.monitored); tick++ } })
+                            Text(if (al.monitored) "Auto-download on" else "Auto-download off", color = if (al.monitored) Palette.Accent else Palette.Faint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.press { vm.viewModelScopeLaunch(ctx, if (al.monitored) "Auto-download off" else "Auto-download on") { c.setAlbumMonitored(listOf(al.id), !al.monitored); tick++ } })
                             Text("Search", color = Palette.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.press { vm.viewModelScopeLaunch(ctx, "Searching for ${al.title}") { c.searchAlbums(listOf(al.id)) } })
                             Text("Choose release", color = Palette.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,

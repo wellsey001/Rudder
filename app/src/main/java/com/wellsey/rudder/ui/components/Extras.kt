@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.components
 
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
@@ -315,6 +316,31 @@ fun QuickActions(title: String, subtitle: String = "", actions: List<QuickAction
                         modifier = Modifier.padding(start = if (a.icon != null) 16.dp else 0.dp))
                 }
             }
+        }
+    }
+}
+
+
+// ---------- First-time explanations ----------
+
+/** The page you're on and a line explaining it, shown once until dismissed. */
+data class PageHint(val key: String, val text: String)
+
+val LocalPageHint = compositionLocalOf<PageHint?> { null }
+
+@Composable
+fun FirstTimeHint() {
+    val hint = LocalPageHint.current ?: return
+    var gone by remember(hint.key) { mutableStateOf(ViewPrefs.get("hint." + hint.key, "") == "seen") }
+    if (gone) return
+    Row(
+        Modifier.padding(top = 10.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp), fill = Palette.Accent.copy(alpha = 0.10f))
+            .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(hint.text, color = Palette.Text, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
+        IconButton(onClick = { ViewPrefs.set("hint." + hint.key, "seen"); gone = true }) {
+            Icon(androidx.compose.material.icons.Icons.Rounded.Close, "Got it", tint = Palette.Dim)
         }
     }
 }

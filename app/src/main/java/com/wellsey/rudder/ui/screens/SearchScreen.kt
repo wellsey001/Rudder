@@ -68,6 +68,11 @@ fun SearchScreen(vm: RudderViewModel, nav: Nav) {
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val library by vm.library.collectAsState()
+    val artists by vm.artists.collectAsState()
+    val requests by vm.requests.collectAsState()
+    val queue by vm.queue.collectAsState()
+    val torrents by vm.torrents.collectAsState()
+    val usenet by vm.usenet.collectAsState()
     val services by vm.services.collectAsState()
     val seerr = services.firstOrNull { it.type == ServiceType.SEERR }
     val prowlarr = services.firstOrNull { it.type == ServiceType.PROWLARR }
@@ -92,6 +97,17 @@ fun SearchScreen(vm: RudderViewModel, nav: Nav) {
     val q = query.trim()
     val inLibrary = remember(library, q) {
         if (q.length < 2) emptyList() else library.filter { it.title.contains(q, ignoreCase = true) }.sortedBy { com.wellsey.rudder.data.ArrClient.sortTitle(it.title) }.take(20)
+    }
+
+    val artistHits = remember(artists, q) { if (q.length < 2) emptyList() else artists.filter { it.name.contains(q, true) }.take(10) }
+    val requestHits = remember(requests, q) { if (q.length < 2) emptyList() else requests.filter { it.title.contains(q, true) || it.requestedBy.contains(q, true) }.take(10) }
+    // Anything downloading whose name matches: Sonarr/Radarr/Lidarr's queue and every download app.
+    val downloadHits = remember(queue, torrents, usenet, q) {
+        if (q.length < 2) emptyList() else (
+            queue.filter { it.title.contains(q, true) || it.detail.contains(q, true) }.map { Triple(it.title, it.detail, "${(it.progress * 100).toInt()}%") } +
+                torrents.filter { it.name.contains(q, true) }.map { Triple(it.name, it.group, "${(it.progress * 100).toInt()}%") } +
+                usenet.flatMap { u -> u.queue }.filter { it.name.contains(q, true) }.map { Triple(it.name, it.status, "${(it.progress * 100).toInt()}%") }
+            ).take(10)
     }
 
     fun searchIndexers() {
@@ -121,7 +137,7 @@ fun SearchScreen(vm: RudderViewModel, nav: Nav) {
                     SearchField(query, { query = it }, "Search everything", Modifier.weight(1f).focusRequester(focusRequester))
                 }
                 if (q.isEmpty()) {
-                    MascotEmpty(null, "What are we looking for?", "Search your shows and films, find something new to request, or ask your indexers.")
+                    MascotEmpty(null, "What are we looking for?", "Search your shows, films and music, your requests and downloads, find something new to request, or ask your indexers.")
                 }
             }
             if (q.isEmpty()) return@LazyColumn
@@ -151,6 +167,46 @@ fun SearchScreen(vm: RudderViewModel, nav: Nav) {
             } else if (q.length >= 2 && library.isNotEmpty()) {
                 item { SectionHeader("In your library") }
                 item { Text("Nothing called \"$q\" yet.", color = Palette.Dim, fontSize = 14.sp) }
+            }
+
+            if (artistHits.isNotEmpty()) {
+                item { SectionHeader("Music") }
+                items(artistHits, key = { "a" + it.key }) { a ->
+                    Row(Modifier.press { nav.back(); nav.tab(Tab.Music) }.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Poster(a.image, Modifier.width(48.dp).height(48.dp), corner = 8.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(a.name, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Artist · ${a.albums} albums · ${a.haveTracks} of ${a.tracks} tracks", color = Palette.Dim, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+            if (requestHits.isNotEmpty()) {
+                item { SectionHeader("Requests") }
+                items(requestHits, key = { "q" + it.key }) { r ->
+                    Row(Modifier.press { nav.back(); nav.tab(Tab.Requests) }.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Poster(r.poster, Modifier.width(40.dp).height(60.dp), corner = 8.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(r.title, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Asked for by ${r.requestedBy} · ${if (r.pending) "waiting for you" else if (r.status == 2) "approved" else "declined"}", color = Palette.Dim, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+            if (downloadHits.isNotEmpty()) {
+                item { SectionHeader("Downloading") }
+                items(downloadHits.size) { i ->
+                    val (t, d, p) = downloadHits[i]
+                    Row(Modifier.press { nav.back(); nav.tab(Tab.Downloads) }.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(t, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (d.isNotBlank()) Text(d, color = Palette.Dim, fontSize = 13.sp, maxLines = 1)
+                        }
+                        Text(p, color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+                }
             }
 
             if (seerr != null) {

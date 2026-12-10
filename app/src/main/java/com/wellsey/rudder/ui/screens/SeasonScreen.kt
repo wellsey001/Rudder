@@ -107,7 +107,7 @@ fun SeasonScreen(vm: RudderViewModel, key: String, season: Int, nav: Nav) {
                 }
                 Row(Modifier.padding(top = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val on = seasonInfo?.monitored == true
-                    Pill(if (on) "Monitored" else "Not monitored", on) {
+                    Pill(if (on) "Auto-download on" else "Auto-download off", on) {
                         vm.act(serviceId, { err -> if (err != null) toast(err) else reload++ }) { it.setSeasonMonitored(seriesId, season, !on) }
                     }
                     Pill("Search season", false) {
@@ -149,7 +149,7 @@ fun SeasonScreen(vm: RudderViewModel, key: String, season: Int, nav: Nav) {
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text("Delete this file?") },
-            text = { Text("Episode ${ep.number}, ${ep.title}. ${ep.quality} · ${Fmt.bytes(ep.size)}. Sonarr will download it again if the episode is monitored.") },
+            text = { Text("Episode ${ep.number}, ${ep.title}. ${ep.quality} · ${Fmt.bytes(ep.size)}. Sonarr will download it again if auto-download is on for this episode.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = null
@@ -193,7 +193,7 @@ private fun EpisodeRow(ep: Episode, onMonitor: () -> Unit, onSearch: () -> Unit,
                     ep.hasFile -> listOf(ep.quality, Fmt.bytes(ep.size)).filter { it.isNotBlank() }.joinToString(" · ")
                     !ep.aired -> ep.airDate?.let { "Airs ${Fmt.day(Fmt.localDate(it))} · ${Fmt.time(it)}" } ?: "Not aired yet"
                     ep.monitored -> "Missing"
-                    else -> "Missing · not monitored"
+                    else -> "Missing · won't auto-download"
                 }
                 Text(
                     status, fontSize = 12.sp, maxLines = 1,
@@ -203,7 +203,7 @@ private fun EpisodeRow(ep: Episode, onMonitor: () -> Unit, onSearch: () -> Unit,
             IconButton(onClick = onMonitor) {
                 Icon(
                     if (ep.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    if (ep.monitored) "Stop monitoring" else "Monitor",
+                    if (ep.monitored) "Stop auto-downloading" else "Auto-download this",
                     tint = if (ep.monitored) Palette.Accent else Palette.Faint
                 )
             }

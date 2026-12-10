@@ -102,11 +102,11 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
             val stuck = queue.filter { it.stuck || it.problem != null }
             if (stuck.size > 1) {
                 Row(Modifier.padding(bottom = 10.dp)) {
-                    SmallAction(Icons.Rounded.Warning, "Fix ${stuck.size} stuck: block and find another") { fixAll = true }
+                    SmallAction(Icons.Rounded.Warning, "Fix ${stuck.size} stuck: skip them and find others") { fixAll = true }
                 }
             }
-            if (queue.isNotEmpty()) Text("Swipe left to remove, right to block that release and search again.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
-            if (queue.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.QBITTORRENT, "Nothing downloading", "When Sonarr or Radarr grab something, you'll see its progress here.")
+            if (queue.isNotEmpty()) Text("Swipe left to remove, right to skip that release and find another.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+            if (queue.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.QBITTORRENT, "Nothing downloading", "When Sonarr, Radarr or Lidarr start downloading something, you'll see its progress here.")
         }
         items(queue, key = { it.serviceId + it.id }) { q ->
             Swipeable(
@@ -161,7 +161,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
         AlertDialog(
             onDismissRequest = { fixAll = false },
             title = { Text("Fix ${stuck.size} stuck downloads?") },
-            text = { Text("Each is removed and blocklisted, so Sonarr, Radarr and Lidarr look for a different release. You'll have a few seconds to undo.", color = Palette.Dim, fontSize = 14.sp) },
+            text = { Text("Each one is removed and marked to skip, so Sonarr, Radarr and Lidarr look for a different copy. You'll have a few seconds to undo.", color = Palette.Dim, fontSize = 14.sp) },
             confirmButton = { TextButton(onClick = { fixAll = false; removeLater(stuck, true) }) { Text("Fix them") } },
             dismissButton = { TextButton(onClick = { fixAll = false }) { Text("Cancel") } }
         )
@@ -178,7 +178,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
                     Text(q.detail, color = Palette.Dim, fontSize = 14.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = blocklist, onCheckedChange = { blocklist = it })
-                        Text("Blocklist this release so it isn't grabbed again")
+                        Text("Skip this release so it isn't downloaded again")
                     }
                 }
             },
@@ -221,7 +221,7 @@ private fun FixImportDialog(vm: RudderViewModel, q: QueueItem, onClose: () -> Un
                 when {
                     error != null -> Text(error!!, color = Palette.Red)
                     files == null -> Text("Asking $app what it found…", color = Palette.Dim)
-                    files!!.isEmpty() -> Text("$app couldn't find any video files in this download. It may still be unpacking, or it might be a bad release. Removing it with blocklist on lets $app look for another.", color = Palette.Dim, fontSize = 14.sp)
+                    files!!.isEmpty() -> Text("$app couldn't find any video files in this download. It may still be unpacking, or it might be a bad release. Removing it and skipping this release lets $app look for another.", color = Palette.Dim, fontSize = 14.sp)
                     else -> {
                         Text(
                             if (matched.isNotEmpty()) "$app recognised ${matched.size} of ${files!!.size} files. Import moves them into your library."

@@ -281,7 +281,6 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
 }
 
 /** Add a new service, or edit / remove an existing one. */
-@OptIn(ExperimentalLayoutApi::class)
 /** A service found on Unraid, waiting to fill in the Add a service form. */
 object ServicePrefill {
     var next: com.wellsey.rudder.data.FoundService? = null
@@ -340,6 +339,7 @@ private fun FindOnUnraidDialog(vm: RudderViewModel, nav: Nav, onClose: () -> Uni
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
     val ctx = LocalContext.current
@@ -390,7 +390,7 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                             ) {
                                 ServiceBadge(st)
                                 Text(st.label, color = Palette.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                                if (!st.ready) Text("Coming soon", color = Palette.Faint, fontSize = 11.sp)
+                                if (!st.ready) Text("Coming soon", color = Palette.Faint, fontSize = 12.sp)
                             }
                         }
                     }

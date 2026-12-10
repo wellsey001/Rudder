@@ -121,10 +121,10 @@ class UnraidClient(private val s: ServiceConfig) {
             val type = ImageMatch.typeFor(image, name.lowercase()) ?: return@mapNotNull null
             val web = c.optString("webUiUrl").takeIf { it.startsWith("http") && !it.contains("[IP]") && !it.contains("[PORT") }
             val ports = c.optJSONArray("ports")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
-            val public = ports.firstOrNull { it.optInt("privatePort") == type.port }?.optInt("publicPort")?.takeIf { it > 0 }
+            val public = ports.firstOrNull { it.optInt("privatePort") == type.defaultPort }?.optInt("publicPort")?.takeIf { it > 0 }
                 ?: ports.firstOrNull { it.optInt("publicPort") > 0 }?.optInt("publicPort")
             val url = web?.let { w -> java.net.URI(w).let { u -> "${u.scheme}://${u.host}${if (u.port > 0) ":${u.port}" else ""}" } }
-                ?: "http://$host:${public ?: type.port}"
+                ?: "http://$host:${public ?: type.defaultPort}"
             FoundService(type, name.replaceFirstChar { it.uppercase() }, url)
         }.distinctBy { it.type to it.url }
     }

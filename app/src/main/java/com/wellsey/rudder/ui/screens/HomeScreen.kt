@@ -232,7 +232,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                                         }
                                         if (q.problem != null) {
                                             Text(
-                                                "Problem", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                "Problem", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(Palette.Red).padding(horizontal = 7.dp, vertical = 2.dp)
                                             )
                                         }
@@ -276,7 +276,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.width(48.dp).height(56.dp).glass(RoundedCornerShape(12.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.UK).uppercase(), color = Palette.Dim, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.UK).uppercase(), color = Palette.Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Text("${d.dayOfMonth}", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         Spacer(Modifier.width(12.dp))
