@@ -47,23 +47,41 @@ import java.time.Instant
 
 // ---------- Haptics ----------
 
-/** A short tap for things that went through: approve, grab, remove. */
+/** A short buzz for things that went through: approve, grab, remove. */
 fun View.confirmBuzz() {
-    performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+    Buzz.ok()
 }
 
-/** Same buzz from places with no view to hand (callbacks after a network call). */
+/**
+ * Rudder's vibrations: [tick] for taps, [toggle] for switches, [ok] when something worked and
+ * [error] (a double buzz) when it didn't. All of them respect the Vibration switch in Settings.
+ */
 object Buzz {
     private var app: Context? = null
+    private var prefs: SharedPreferences? = null
     fun init(ctx: Context) {
         app = ctx.applicationContext
+        prefs = ctx.applicationContext.getSharedPreferences("views", Context.MODE_PRIVATE)
     }
-    fun ok() {
+
+    var enabled: Boolean
+        get() = prefs?.getBoolean("haptics", true) ?: true
+        set(v) {
+            prefs?.edit()?.putBoolean("haptics", v)?.apply()
+        }
+
+    private fun play(effect: Int) {
+        if (!enabled) return
         runCatching {
             val v = app?.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator ?: return
-            v.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK))
+            v.vibrate(android.os.VibrationEffect.createPredefined(effect))
         }
     }
+
+    fun tick() = play(android.os.VibrationEffect.EFFECT_TICK)
+    fun toggle(on: Boolean) = play(if (on) android.os.VibrationEffect.EFFECT_CLICK else android.os.VibrationEffect.EFFECT_TICK)
+    fun ok() = play(android.os.VibrationEffect.EFFECT_CLICK)
+    fun error() = play(android.os.VibrationEffect.EFFECT_DOUBLE_CLICK)
 }
 
 // ---------- Remembered filters ----------
@@ -216,7 +234,7 @@ fun UndoBar(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(shown.message, color = Palette.Text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 2)
-            Text("Undo", color = Palette.Accent, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, modifier = Modifier.press { Undo.undo() }.padding(12.dp))
+            Text("Undo", color = Palette.Accent, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, modifier = Modifier.press { Buzz.tick(); Undo.undo() }.padding(12.dp))
         }
     }
 }

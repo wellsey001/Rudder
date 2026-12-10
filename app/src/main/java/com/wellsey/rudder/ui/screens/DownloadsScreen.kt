@@ -41,11 +41,11 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import com.wellsey.rudder.ui.components.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.wellsey.rudder.ui.components.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wellsey.rudder.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -341,6 +341,8 @@ internal fun Swipeable(
         }
         false // always spring back; removed items leave the list through Undo
     }, positionalThreshold = { it * 0.35f })
+    // A tick as the swipe passes the point where letting go will act.
+    LaunchedEffect(state.targetValue) { if (state.targetValue != SwipeToDismissBoxValue.Settled) com.wellsey.rudder.ui.components.Buzz.tick() }
     SwipeToDismissBox(
         state, modifier = modifier,
         enableDismissFromStartToEnd = enabled && onRight != null,

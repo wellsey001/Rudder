@@ -455,6 +455,8 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 Http.friendly(e)
             }
+            // Every action through Rudder: a buzz when it worked, a double buzz when it didn't.
+            if (err == null) com.wellsey.rudder.ui.components.Buzz.ok() else com.wellsey.rudder.ui.components.Buzz.error()
             done(err)
             if (err == null) after()
         }

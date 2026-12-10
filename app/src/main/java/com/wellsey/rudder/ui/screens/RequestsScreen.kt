@@ -97,7 +97,7 @@ private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
 
     fun decide(r: SeerrRequest, approve: Boolean) {
         busy = busy + r.key
-        vm.seerrAct(r.serviceId, { err -> if (err == null) com.wellsey.rudder.ui.components.Buzz.ok();
+        vm.seerrAct(r.serviceId, { err ->
             busy = busy - r.key
             Toast.makeText(ctx, err ?: if (approve) "Approved ${r.title}" else "Declined ${r.title}", Toast.LENGTH_SHORT).show()
         }) { if (approve) it.approve(r.id) else it.decline(r.id) }

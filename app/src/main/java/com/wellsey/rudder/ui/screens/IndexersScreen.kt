@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Switch
+import com.wellsey.rudder.ui.components.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -205,7 +205,7 @@ fun IndexersScreen(vm: RudderViewModel, switch: @Composable () -> Unit = {}) {
                 }
                 Switch(
                     checked = ix.enabled,
-                    onCheckedChange = { on -> vm.prowlarrAct({ err -> if (err == null) com.wellsey.rudder.ui.components.Buzz.ok(); if (err != null) toast(err) }) { it.setEnabled(ix, on) } },
+                    onCheckedChange = { on -> vm.prowlarrAct({ err -> if (err != null) toast(err) }) { it.setEnabled(ix, on) } },
                     colors = SwitchDefaults.colors(checkedTrackColor = Palette.Accent, checkedThumbColor = Palette.OnAccent, checkedBorderColor = Color.Transparent)
                 )
             }
@@ -215,7 +215,7 @@ fun IndexersScreen(vm: RudderViewModel, switch: @Composable () -> Unit = {}) {
     confirm?.let { rel ->
         GrabDialog(rel, onDismiss = { confirm = null }) {
             confirm = null
-            vm.prowlarrAct({ err -> if (err == null) com.wellsey.rudder.ui.components.Buzz.ok();
+            vm.prowlarrAct({ err ->
                 if (err == null) grabbed = grabbed + rel.guid
                 toast(err ?: "Sent to your download client")
             }, refresh = false) { it.grab(rel) }

@@ -266,7 +266,7 @@ private fun BottomBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, m
                 val on = t == selected
                 val fg by animateColorAsState(if (on) Palette.Accent else Palette.Dim, label = "tf")
                 Column(
-                    Modifier.press { onSelect(t) }.weight(1f).height(56.dp),
+                    Modifier.press { if (t != selected) com.wellsey.rudder.ui.components.Buzz.tick(); onSelect(t) }.weight(1f).height(56.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -318,7 +318,7 @@ private fun TabFrame(vm: RudderViewModel, t: Tab, content: @Composable () -> Uni
         .map { com.wellsey.rudder.ui.components.OfflineService(it.name, status[it.id]?.error.orEmpty()) }
     val info = com.wellsey.rudder.ui.components.TabInfo(updated, offline) { vm.refreshAll() }
     androidx.compose.runtime.CompositionLocalProvider(com.wellsey.rudder.ui.components.LocalTabInfo provides info) {
-        androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = loading, onRefresh = { vm.refreshAll() }, modifier = Modifier.fillMaxSize()) {
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = loading, onRefresh = { com.wellsey.rudder.ui.components.Buzz.ok(); vm.refreshAll() }, modifier = Modifier.fillMaxSize()) {
             content()
         }
     }

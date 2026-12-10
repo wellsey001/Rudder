@@ -204,7 +204,7 @@ fun Pill(text: String, on: Boolean, onClick: () -> Unit) {
         text,
         color = if (on) Palette.OnAccent else Palette.Text,
         fontSize = 13.sp, fontWeight = FontWeight.Medium,
-        modifier = Modifier.press(onClick = onClick).clip(RoundedCornerShape(50)).background(if (on) Palette.Accent else Palette.Wash.copy(alpha = 0.08f))
+        modifier = Modifier.press { if (!on) Buzz.tick(); onClick() }.clip(RoundedCornerShape(50)).background(if (on) Palette.Accent else Palette.Wash.copy(alpha = 0.08f))
             .padding(horizontal = 14.dp, vertical = 8.dp)
     )
 }

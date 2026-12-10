@@ -27,7 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.wellsey.rudder.ui.components.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -227,7 +227,7 @@ fun SeerrItemScreen(vm: RudderViewModel, serviceId: String, media: SeerrMedia, n
                             color = Palette.OnAccent, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.press(enabled = ready) {
                                     busy = true
-                                    vm.seerrAct(serviceId, { err -> if (err == null) com.wellsey.rudder.ui.components.Buzz.ok();
+                                    vm.seerrAct(serviceId, { err ->
                                         busy = false
                                         if (err == null) m = m.copy(status = 3)
                                         Toast.makeText(ctx, err ?: "Requested ${m.title}", Toast.LENGTH_SHORT).show()

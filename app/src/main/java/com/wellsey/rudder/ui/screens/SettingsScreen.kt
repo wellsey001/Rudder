@@ -33,12 +33,12 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.wellsey.rudder.ui.components.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import com.wellsey.rudder.ui.components.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.wellsey.rudder.ui.components.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -564,7 +564,14 @@ private fun LockCard() {
     val activity = ctx as? FragmentActivity
     val on by AppLock.enabled.collectAsState()
     val after by AppLock.after.collectAsState()
+    var buzz by remember { mutableStateOf(com.wellsey.rudder.ui.components.Buzz.enabled) }
     Column {
+        ToggleRow("Vibration", "A little buzz when you tap, toggle or something finishes (a double buzz if it fails)", buzz, true) { want ->
+            com.wellsey.rudder.ui.components.Buzz.enabled = want
+            buzz = want
+            if (want) com.wellsey.rudder.ui.components.Buzz.ok()
+        }
+        Spacer(Modifier.height(10.dp))
         ToggleRow(
             "Lock Rudder",
             if (AppLock.available(ctx)) "Ask for your fingerprint or screen lock when you open Rudder" else "Set up a fingerprint or screen lock on your phone to use this",

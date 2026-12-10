@@ -35,7 +35,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.wellsey.rudder.ui.components.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -102,7 +102,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
     val evening = LocalTime.now().hour >= 17
 
     Box(Modifier.fillMaxSize()) {
-        PullToRefreshBox(isRefreshing = loading, onRefresh = { vm.refreshAll() }, modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(isRefreshing = loading, onRefresh = { com.wellsey.rudder.ui.components.Buzz.ok(); vm.refreshAll() }, modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.fillMaxSize().statusBarsPadding(),
                 contentPadding = PaddingValues(top = 8.dp, bottom = BottomBarSpace + 70.dp)
