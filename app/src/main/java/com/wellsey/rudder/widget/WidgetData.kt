@@ -106,10 +106,10 @@ object WidgetData {
     suspend fun refresh(ctx: Context) {
         val all = ServiceStore.services.value
         if (all.isEmpty()) return
-        val qbit = all.filter { it.type == ServiceType.QBITTORRENT }
+        val qbit = all.filter { it.type.isTorrent }
         val arr = all.filter { it.type.isArr }
-        val torrents = qbit.flatMap { s -> runCatching { QbitClient(s).torrents() }.getOrDefault(emptyList()) }
-        val transfer = qbit.firstOrNull()?.let { runCatching { QbitClient(it).transfer() }.getOrNull() }
+        val torrents = qbit.flatMap { s -> runCatching { com.wellsey.rudder.data.TorrentClient.of(s)!!.torrents() }.getOrDefault(emptyList()) }
+        val transfer = qbit.firstOrNull()?.let { runCatching { com.wellsey.rudder.data.TorrentClient.of(it)!!.transfer() }.getOrNull() }
         val queue = if (torrents.isEmpty()) arr.flatMap { s -> runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } else emptyList()
         val calendar = arr.flatMap { s -> runCatching { ArrClient(s).calendar() }.getOrDefault(emptyList()) }.sortedBy { it.date }
         val unraid = all.firstOrNull { it.type == ServiceType.UNRAID }?.let { runCatching { UnraidClient(it).overview() }.getOrNull() }

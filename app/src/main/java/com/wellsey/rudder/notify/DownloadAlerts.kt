@@ -56,8 +56,8 @@ object DownloadAlerts {
         }
         if (torrentEnabled(ctx)) {
             val active = p.getStringSet("active", emptySet())!!
-            val all = ServiceStore.services.value.filter { it.type == ServiceType.QBITTORRENT }.flatMap { s ->
-                runCatching { QbitClient(s).torrents() }.getOrDefault(emptyList())
+            val all = ServiceStore.services.value.filter { it.type.isTorrent }.flatMap { s ->
+                runCatching { com.wellsey.rudder.data.TorrentClient.of(s)!!.torrents() }.getOrDefault(emptyList())
             }
             if (all.isNotEmpty()) {
                 val finished = all.filter { it.progress >= 1f && it.hash in active }.map { it.name }

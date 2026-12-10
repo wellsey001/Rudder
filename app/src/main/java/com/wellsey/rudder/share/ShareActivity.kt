@@ -30,8 +30,8 @@ class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ServiceStore.init(applicationContext)
-        val qbits = ServiceStore.services.value.filter { it.type == ServiceType.QBITTORRENT }
-        if (qbits.isEmpty()) return done("Add qBittorrent in Rudder first")
+        val qbits = ServiceStore.services.value.filter { it.type.isTorrent }
+        if (qbits.isEmpty()) return done("Add a torrent app (qBittorrent, Transmission or Deluge) in Rudder first")
 
         lifecycleScope.launch {
             val payload = withContext(Dispatchers.IO) { runCatching { read(intent) }.getOrNull() }
@@ -73,10 +73,10 @@ class ShareActivity : ComponentActivity() {
 
     private suspend fun send(s: ServiceConfig, p: Payload) {
         val err = runCatching {
-            val c = QbitClient(s)
             when (p) {
-                is Payload.Links -> c.addUrls(p.text)
-                is Payload.File -> c.addFile(p.name, p.bytes)
+                is Payload.Links -> com.wellsey.rudder.data.TorrentClient.of(s)!!.addUrls(p.text)
+                is Payload.File -> if (s.type == ServiceType.QBITTORRENT) QbitClient(s).addFile(p.name, p.bytes)
+                else throw com.wellsey.rudder.data.HttpError(415, "${s.type.label} needs a magnet link rather than a .torrent file")
             }
         }.exceptionOrNull()
         val what = when (p) {
