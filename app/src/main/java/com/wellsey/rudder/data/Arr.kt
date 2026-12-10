@@ -133,6 +133,8 @@ data class Release(
 /** Talks to Sonarr or Radarr (both use the same v3 API style). */
 class ArrClient(private val s: ServiceConfig) {
     private val tv = s.type == ServiceType.SONARR
+    /** Lidarr speaks v1 of the same API. */
+    private val api = if (s.type == ServiceType.LIDARR) "/api/v1" else "/api/v3"
     private val kind = if (tv) Kind.TV else Kind.MOVIE
     private val items = if (tv) "series" else "movie"
 
@@ -372,7 +374,7 @@ class ArrClient(private val s: ServiceConfig) {
 
     /** Asks every indexer for releases. [query] is e.g. "episodeId=5", "seriesId=1&seasonNumber=2" or "movieId=9". Can take a minute. */
     suspend fun releases(query: String): List<Release> {
-        val a = JSONArray(call("GET", "/api/v3/release?$query", timeoutMs = 150_000))
+        val a = JSONArray(call("GET", "$api/release?$query", timeoutMs = 150_000))
         return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
             val rej = o.optJSONArray("rejections")
             Release(
@@ -399,11 +401,11 @@ class ArrClient(private val s: ServiceConfig) {
 
     /** Sends one release to the download client. */
     suspend fun grab(r: Release) {
-        call("POST", "/api/v3/release", JSONObject().put("guid", r.guid).put("indexerId", r.indexerId).toString(), timeoutMs = 60_000)
+        call("POST", "$api/release", JSONObject().put("guid", r.guid).put("indexerId", r.indexerId).toString(), timeoutMs = 60_000)
     }
 
     suspend fun removeFromQueue(id: Int, blocklist: Boolean) {
-        call("DELETE", "/api/v3/queue/$id?removeFromClient=true&blocklist=$blocklist")
+        call("DELETE", "$api/queue/$id?removeFromClient=true&blocklist=$blocklist")
     }
 
     private fun parseList(json: String): List<Media> {

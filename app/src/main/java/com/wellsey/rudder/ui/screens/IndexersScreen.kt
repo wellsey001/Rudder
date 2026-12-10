@@ -60,7 +60,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 
 /** Prowlarr: are your indexers healthy, and a search across all of them. */
 @Composable
-fun IndexersScreen(vm: RudderViewModel) {
+fun IndexersScreen(vm: RudderViewModel, switch: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -110,6 +110,7 @@ fun IndexersScreen(vm: RudderViewModel) {
                 "Indexers",
                 indexers?.let { "${it.count { i -> i.enabled }} on" + if (failing > 0) " · $failing having problems" else " · all working" }
             )
+            switch()
             if (!has) {
                 MascotEmpty(com.wellsey.rudder.data.ServiceType.PROWLARR, "Scout's waiting for a map", "Add Prowlarr in Settings to check your indexers and search all of them at once.")
                 return@item

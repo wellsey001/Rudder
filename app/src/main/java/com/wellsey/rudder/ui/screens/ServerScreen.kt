@@ -77,24 +77,23 @@ import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
 
-/** Unraid (array, disks, Docker) and Jellystat (who's watching, top content). */
+/** Your server and the tools that watch it: Unraid, Jellystat, Tautulli, Tdarr, Uptime Kuma and Portainer. */
 @Composable
 fun ServerScreen(vm: RudderViewModel) {
     val services by vm.services.collectAsState()
-    val hasUnraid = services.any { it.type == ServiceType.UNRAID }
-    val hasJelly = services.any { it.type == ServiceType.JELLYSTAT }
-    var serverView by com.wellsey.rudder.ui.components.rememberPref("server.view", if (!hasUnraid && hasJelly) "jellystat" else "unraid")
-    var showJelly by remember { mutableStateOf(serverView == "jellystat") }
-    LaunchedEffect(showJelly) { serverView = if (showJelly) "jellystat" else "unraid" }
+    val kinds = listOf(ServiceType.UNRAID, ServiceType.JELLYSTAT, ServiceType.TAUTULLI, ServiceType.TDARR, ServiceType.UPTIME_KUMA, ServiceType.PORTAINER)
+        .filter { t -> services.any { it.type == t } }
+    var saved by com.wellsey.rudder.ui.components.rememberPref("server.view2", kinds.firstOrNull()?.name ?: ServiceType.UNRAID.name)
+    val view = kinds.firstOrNull { it.name == saved } ?: kinds.firstOrNull()
     val unraid by vm.unraid.collectAsState()
     val unraidError by vm.unraidError.collectAsState()
     val jelly by vm.jelly.collectAsState()
     val jellyDays by vm.jellyDays.collectAsState()
     // Opened from a particular service (home card or menu): show that one.
-    val pick by ServerPick.jelly.collectAsState()
+    val pick by ServerPick.view.collectAsState()
     LaunchedEffect(pick) {
-        pick?.let { showJelly = it && hasJelly || !hasUnraid }
-        ServerPick.jelly.value = null
+        pick?.let { saved = it }
+        ServerPick.view.value = null
     }
 
     // Full refresh on open, then keep live bits (who's watching, CPU) fresh.
@@ -108,22 +107,25 @@ fun ServerScreen(vm: RudderViewModel) {
         }
     }
 
-    LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = BottomBarSpace)
-    ) {
-        item {
-            ScreenTitle("Server")
-            if (hasUnraid && hasJelly) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                    Pill("Unraid", !showJelly) { showJelly = false }
-                    Pill("Jellystat", showJelly) { showJelly = true }
-                }
-            }
-            if (!hasUnraid && !hasJelly) MascotEmpty(com.wellsey.rudder.data.ServiceType.UNRAID, "No server yet", "Add Unraid or Jellystat in Settings to see your server and who's watching.")
+    val header: @Composable () -> Unit = {
+        ScreenTitle("Server")
+        ViewSwitch(kinds.map { it.name to it.label }, view?.name ?: "") { saved = it }
+        if (kinds.isEmpty()) MascotEmpty(ServiceType.UNRAID, "No server yet", "Add Unraid, Jellystat, Tautulli, Tdarr, Uptime Kuma or Portainer in Settings.")
+    }
+    val svc = services.firstOrNull { it.type == view }
+    when (view) {
+        ServiceType.TAUTULLI -> TautulliView(svc!!, header)
+        ServiceType.TDARR -> TdarrView(svc!!, header)
+        ServiceType.UPTIME_KUMA -> KumaView(svc!!, header)
+        ServiceType.PORTAINER -> PortainerView(vm, svc!!, header)
+        else -> LazyColumn(
+            Modifier.fillMaxSize().statusBarsPadding(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = BottomBarSpace)
+        ) {
+            item { header() }
+            if (view == ServiceType.JELLYSTAT) jellyItems(jelly, jellyDays, vm::setJellyDays)
+            else if (view == ServiceType.UNRAID) unraidItems(vm, unraid, unraidError)
         }
-        if (showJelly && hasJelly) jellyItems(jelly, jellyDays, vm::setJellyDays)
-        else if (hasUnraid) unraidItems(vm, unraid, unraidError)
     }
 }
 

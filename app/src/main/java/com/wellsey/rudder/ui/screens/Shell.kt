@@ -1,5 +1,8 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.MusicNote
 import com.wellsey.rudder.ui.components.press
 import android.content.Context
 import android.content.SharedPreferences
@@ -79,9 +82,12 @@ enum class Tab(val label: String, val icon: ImageVector, val needs: Set<ServiceT
     Downloads("Downloads", Icons.Rounded.Download),
     Calendar("Calendar", Icons.Rounded.CalendarMonth),
     Discover("Discover", Icons.Rounded.Explore, setOf(ServiceType.SEERR)),
-    Watch("Jellyfin", Icons.Rounded.PlayCircle, setOf(ServiceType.JELLYFIN)),
-    Indexers("Indexers", Icons.Rounded.TravelExplore, setOf(ServiceType.PROWLARR)),
+    Watch("Watch", Icons.Rounded.PlayCircle, setOf(ServiceType.JELLYFIN, ServiceType.EMBY, ServiceType.PLEX)),
+    Indexers("Indexers", Icons.Rounded.TravelExplore, setOf(ServiceType.PROWLARR, ServiceType.JACKETT, ServiceType.NZBHYDRA)),
     Server("Server", Icons.Rounded.Dns),
+    Music("Music", Icons.Rounded.MusicNote, setOf(ServiceType.LIDARR)),
+    Subtitles("Subtitles", Icons.Rounded.Subtitles, setOf(ServiceType.BAZARR)),
+    Books("Audiobooks", Icons.Rounded.Headphones, setOf(ServiceType.AUDIOBOOKSHELF)),
 }
 
 /** Which tabs sit in the bar, in what order. Home is always first and More always last. */
@@ -215,8 +221,11 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                         Tab.Calendar -> MonthCalendarScreen(vm, nav, showBack = Tab.Calendar !in bar)
                         Tab.Discover -> DiscoverPage(vm, nav) { tab = Tab.Requests }
                         Tab.Server -> ServerScreen(vm)
-                        Tab.Watch -> WatchScreen(vm)
-                        Tab.Indexers -> IndexersScreen(vm)
+                        Tab.Watch -> WatchTab(vm)
+                        Tab.Indexers -> IndexersTab(vm)
+                        Tab.Music -> MusicScreen(vm, nav)
+                        Tab.Subtitles -> SubtitlesScreen(vm)
+                        Tab.Books -> BooksScreen(vm)
                     }
                     }
                 }
@@ -281,11 +290,14 @@ private fun servicesFor(t: Tab): Set<ServiceType> = when (t) {
     Tab.Shows -> setOf(ServiceType.SONARR)
     Tab.Films -> setOf(ServiceType.RADARR)
     Tab.Requests, Tab.Discover -> setOf(ServiceType.SEERR)
-    Tab.Downloads -> setOf(ServiceType.QBITTORRENT, ServiceType.SONARR, ServiceType.RADARR)
+    Tab.Downloads -> setOf(ServiceType.QBITTORRENT, ServiceType.TRANSMISSION, ServiceType.DELUGE, ServiceType.SABNZBD, ServiceType.NZBGET, ServiceType.SONARR, ServiceType.RADARR)
     Tab.Calendar -> setOf(ServiceType.SONARR, ServiceType.RADARR)
-    Tab.Watch -> setOf(ServiceType.JELLYFIN)
-    Tab.Indexers -> setOf(ServiceType.PROWLARR)
-    Tab.Server -> setOf(ServiceType.UNRAID, ServiceType.JELLYSTAT)
+    Tab.Watch -> setOf(ServiceType.JELLYFIN, ServiceType.EMBY, ServiceType.PLEX)
+    Tab.Indexers -> setOf(ServiceType.PROWLARR, ServiceType.JACKETT, ServiceType.NZBHYDRA)
+    Tab.Server -> setOf(ServiceType.UNRAID, ServiceType.JELLYSTAT, ServiceType.TAUTULLI, ServiceType.TDARR, ServiceType.UPTIME_KUMA, ServiceType.PORTAINER)
+    Tab.Music -> setOf(ServiceType.LIDARR)
+    Tab.Subtitles -> setOf(ServiceType.BAZARR)
+    Tab.Books -> setOf(ServiceType.AUDIOBOOKSHELF)
     Tab.Home, Tab.More -> emptySet()
 }
 

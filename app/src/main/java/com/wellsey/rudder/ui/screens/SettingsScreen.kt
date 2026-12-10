@@ -350,7 +350,8 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                         supportingText = { Text("Used when you're out: a domain, Tailscale or VPN address") }
                     )
                     if (t.usesLogin) {
-                        OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (t != ServiceType.DELUGE) OutlinedTextField(user, { user = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (t != ServiceType.QBITTORRENT) Text(t.keyHelp, color = Palette.Dim, fontSize = 12.sp)
                         OutlinedTextField(pass, { pass = it }, label = { Text("Password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                         if (t == ServiceType.QBITTORRENT) {
                             OutlinedTextField(
@@ -360,12 +361,12 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                         }
                     } else {
                         OutlinedTextField(
-                            key, { key = it }, label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            key, { key = it }, label = { Text(if (t == ServiceType.PLEX) "Plex token" else if (t.keyOptional) "API key (optional)" else "API key") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                             supportingText = { Text(t.keyHelp) }
                         )
-                        if (t == ServiceType.JELLYFIN) {
+                        if (t == ServiceType.JELLYFIN || t == ServiceType.EMBY) {
                             OutlinedTextField(
-                                user, { user = it }, label = { Text("Your Jellyfin username (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                                user, { user = it }, label = { Text("Your ${t.label} username (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                                 supportingText = { Text("Whose \"Continue watching\" to show. Leave blank for the first admin.") }
                             )
                         }
@@ -397,7 +398,7 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                             val d = draft(t)
                             when {
                                 d.localUrl.isBlank() && d.remoteUrl.isBlank() -> Toast.makeText(ctx, "Add a home or away address", Toast.LENGTH_SHORT).show()
-                                !t.usesLogin && d.apiKey.isBlank() -> Toast.makeText(ctx, "Add the API key", Toast.LENGTH_SHORT).show()
+                                !t.usesLogin && !t.keyOptional && d.apiKey.isBlank() -> Toast.makeText(ctx, "Add the API key", Toast.LENGTH_SHORT).show()
                                 else -> {
                                     ServiceStore.save(d)
                                     RequestAlerts.schedule(ctx)

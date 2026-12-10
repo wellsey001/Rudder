@@ -1,5 +1,14 @@
 package com.wellsey.rudder.ui.components
 
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.ViewInAr
+import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.Transform
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.TravelExplore
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -158,6 +167,17 @@ fun serviceIcon(t: ServiceType): ImageVector = when (t) {
     ServiceType.QBITTORRENT -> Icons.Rounded.Download
     ServiceType.JELLYSTAT -> Icons.Rounded.Insights
     ServiceType.UNRAID -> Icons.Rounded.Dns
+    ServiceType.LIDARR -> Icons.Rounded.MusicNote
+    ServiceType.BAZARR -> Icons.Rounded.Subtitles
+    ServiceType.SABNZBD, ServiceType.NZBGET -> Icons.Rounded.CloudDownload
+    ServiceType.TRANSMISSION, ServiceType.DELUGE -> Icons.Rounded.Download
+    ServiceType.JACKETT, ServiceType.NZBHYDRA -> Icons.Rounded.TravelExplore
+    ServiceType.PLEX, ServiceType.EMBY -> Icons.Rounded.PlayCircle
+    ServiceType.TAUTULLI -> Icons.Rounded.BarChart
+    ServiceType.TDARR -> Icons.Rounded.Transform
+    ServiceType.UPTIME_KUMA -> Icons.Rounded.MonitorHeart
+    ServiceType.PORTAINER -> Icons.Rounded.ViewInAr
+    ServiceType.AUDIOBOOKSHELF -> Icons.Rounded.Headphones
 }
 
 @Composable

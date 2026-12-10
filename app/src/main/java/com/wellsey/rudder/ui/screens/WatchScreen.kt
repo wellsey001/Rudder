@@ -66,17 +66,19 @@ import com.wellsey.rudder.ui.components.glass
 import kotlinx.coroutines.delay
 
 @Composable
-fun WatchScreen(vm: RudderViewModel) {
+fun WatchScreen(vm: RudderViewModel, switch: @Composable () -> Unit = {}) {
     val ctx = LocalContext.current
     val data by vm.jellyfin.collectAsState()
     val error by vm.jellyfinError.collectAsState()
     val services by vm.services.collectAsState()
-    val has = services.any { it.type == com.wellsey.rudder.data.ServiceType.JELLYFIN }
+    val mediaType by vm.mediaServerType.collectAsState()
+    val has = services.any { it.type == com.wellsey.rudder.data.ServiceType.JELLYFIN || it.type == com.wellsey.rudder.data.ServiceType.EMBY }
+    val serverName = vm.jellyfinService()?.type?.label ?: "Jellyfin"
     var playItem by remember { mutableStateOf<JItem?>(null) }
     fun toast(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show()
 
     // Load everything once, then keep "playing now" fresh while you're looking.
-    LaunchedEffect(has) {
+    LaunchedEffect(has, mediaType) {
         if (!has) return@LaunchedEffect
         vm.refreshJellyfin()
         while (true) {
@@ -91,13 +93,14 @@ fun WatchScreen(vm: RudderViewModel) {
     ) {
         item {
             Row(verticalAlignment = Alignment.Top) {
-                ScreenTitle("Jellyfin", data?.let { "${it.films} films · ${it.shows} shows · ${it.episodes} episodes" }, Modifier.weight(1f))
+                ScreenTitle(serverName, data?.let { "${it.films} films · ${it.shows} shows · ${it.episodes} episodes" }, Modifier.weight(1f))
                 if (has) {
                     IconButton(onClick = {
                         vm.jellyfinAct({ err -> toast(err ?: "Scanning your libraries") }) { it.scanLibraries() }
                     }, modifier = Modifier.padding(top = 10.dp)) { Icon(Icons.Rounded.Refresh, "Scan libraries", tint = Palette.Dim) }
                 }
             }
+            switch()
             if (!has) {
                 MascotEmpty(com.wellsey.rudder.data.ServiceType.JELLYFIN, "No Jellyfin yet", "Add Jellyfin in Settings to see what's playing, carry on watching and control your TV from here.")
                 return@item

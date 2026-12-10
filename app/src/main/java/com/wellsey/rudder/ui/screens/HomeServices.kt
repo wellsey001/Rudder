@@ -64,6 +64,7 @@ fun mascotRes(t: ServiceType): Int = when (t) {
     ServiceType.JELLYFIN -> R.drawable.mascot_jellyfin
     ServiceType.JELLYSTAT -> R.drawable.mascot_jellystat
     ServiceType.UNRAID -> R.drawable.mascot_unraid
+    else -> R.drawable.mascot_rudder
 }
 
 fun mascotName(t: ServiceType): String = when (t) {
@@ -75,6 +76,7 @@ fun mascotName(t: ServiceType): String = when (t) {
     ServiceType.JELLYFIN -> "Jelly"
     ServiceType.JELLYSTAT -> "Hoot"
     ServiceType.UNRAID -> "Rackley"
+    else -> t.label
 }
 
 /** A mascot on a soft circle of its service's colour. */
@@ -91,11 +93,17 @@ fun Mascot(t: ServiceType, size: Dp = 44.dp, wave: Int = 0, delayMs: Long = 0) {
     }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Box(Modifier.size(size).clip(CircleShape).background(Color(t.colour).copy(alpha = 0.16f)))
-        com.wellsey.rudder.ui.components.RigView(rigOf(t), size * 1.0f, progress.value)
+        val rig = rigOf(t)
+        if (rig != null) com.wellsey.rudder.ui.components.RigView(rig, size * 1.0f, progress.value)
+        else androidx.compose.material3.Icon(
+            com.wellsey.rudder.ui.components.serviceIcon(t), null, tint = Color(t.colour),
+            modifier = Modifier.size(size * 0.52f).graphicsLayer { rotationZ = kotlin.math.sin(progress.value * 6.283f * 3) * 14f }
+        )
     }
 }
 
-fun rigOf(t: ServiceType): com.wellsey.rudder.ui.components.Rig = with(com.wellsey.rudder.ui.components.MascotRigs) {
+/** The animated character for [t], or null for services that don't have one yet (they get their icon). */
+fun rigOf(t: ServiceType): com.wellsey.rudder.ui.components.Rig? = with(com.wellsey.rudder.ui.components.MascotRigs) {
     when (t) {
         ServiceType.SONARR -> sonarr
         ServiceType.RADARR -> radarr
@@ -105,6 +113,7 @@ fun rigOf(t: ServiceType): com.wellsey.rudder.ui.components.Rig = with(com.wells
         ServiceType.JELLYFIN -> jellyfin
         ServiceType.JELLYSTAT -> jellystat
         ServiceType.UNRAID -> unraid
+        else -> null
     }
 }
 
@@ -165,6 +174,8 @@ private fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
     val jellyfin by vm.jellyfin.collectAsState()
     val jelly by vm.jelly.collectAsState()
     val unraid by vm.unraid.collectAsState()
+    val usenet by vm.usenet.collectAsState()
+    val artists by vm.artists.collectAsState()
 
     val st = status[s.id] ?: return Card("…", "", "Checking…")
     if (!st.online) return Card("—", "", st.error ?: "Can't reach it", bad = true)
@@ -210,6 +221,29 @@ private fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
             val j = jelly
             Card("${j?.watching?.size ?: 0}", "watching", j?.topShows?.firstOrNull()?.let { "Top show: ${it.name}" } ?: j?.topFilms?.firstOrNull()?.let { "Top film: ${it.name}" } ?: "Watch stats")
         }
+        ServiceType.TRANSMISSION, ServiceType.DELUGE -> {
+            val mine = torrents.filter { it.serviceId == s.id }
+            val speed = mine.sumOf { it.dlSpeed }
+            Card(Fmt.speed(speed), "down", "${mine.count { it.group == "Downloading" }} downloading · ${mine.size} in total")
+        }
+        ServiceType.SABNZBD, ServiceType.NZBGET -> {
+            val u = usenet.firstOrNull { it.serviceId == s.id }
+            if (u == null) Card("…", "", "Loading…")
+            else Card(Fmt.speed(u.speed), "down", if (u.paused) "Paused · ${u.queue.size} waiting" else if (u.queue.isEmpty()) "Nothing in the queue" else "${u.queue.size} in the queue", warn = u.paused)
+        }
+        ServiceType.LIDARR -> {
+            val mine = artists.filter { it.serviceId == s.id }
+            val missing = mine.filter { it.monitored }.sumOf { (it.tracks - it.haveTracks).coerceAtLeast(0) }
+            Card("${mine.size}", "artists", if (missing > 0) "$missing tracks missing" else "All caught up", warn = missing > 0)
+        }
+        ServiceType.BAZARR -> Card("✓", "", "Subtitles: missing and recent")
+        ServiceType.JACKETT, ServiceType.NZBHYDRA -> Card("✓", "", "Search your indexers")
+        ServiceType.PLEX, ServiceType.EMBY -> Card("✓", "", "Watching, new and continue")
+        ServiceType.TAUTULLI -> Card("✓", "", "Plex watch stats")
+        ServiceType.TDARR -> Card("✓", "", "Conversion queue and savings")
+        ServiceType.UPTIME_KUMA -> Card("✓", "", "Is everything up?")
+        ServiceType.PORTAINER -> Card("✓", "", "Containers")
+        ServiceType.AUDIOBOOKSHELF -> Card("✓", "", "Audiobooks and listening")
         ServiceType.UNRAID -> {
             val u = unraid
             if (u == null) Card("…", "", "Loading…") else {
@@ -309,7 +343,7 @@ fun MascotEmpty(t: ServiceType?, title: String, text: String, modifier: Modifier
     }
     Column(modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         com.wellsey.rudder.ui.components.RigView(
-            if (t == null) com.wellsey.rudder.ui.components.MascotRigs.rudder else rigOf(t), 120.dp, p.value
+            t?.let { rigOf(it) } ?: com.wellsey.rudder.ui.components.MascotRigs.rudder, 120.dp, p.value
         )
         Text(title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 6.dp))
         Text(

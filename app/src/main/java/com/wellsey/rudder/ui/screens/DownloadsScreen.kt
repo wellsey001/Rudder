@@ -72,28 +72,38 @@ import com.wellsey.rudder.ui.components.glass
 import com.wellsey.rudder.util.Fmt
 import kotlinx.coroutines.delay
 
-/** Sonarr & Radarr's queue, and qBittorrent's torrents, side by side. */
+/** Sonarr & Radarr's queue, your torrent apps and your Usenet apps, side by side. */
 @Composable
 fun DownloadsScreen(vm: RudderViewModel) {
-    val hasArr = vm.servicesFor(com.wellsey.rudder.data.Kind.TV).isNotEmpty() || vm.servicesFor(com.wellsey.rudder.data.Kind.MOVIE).isNotEmpty()
-    val hasQbit = vm.qbit().isNotEmpty()
-    var view by rememberPref("downloads.view", if (!hasArr && hasQbit) "torrents" else "queue")
-    val showTorrents = view == "torrents"
-    val pick by DownloadsPick.torrents.collectAsState()
+    val services by vm.services.collectAsState()
+    val hasArr = vm.servicesFor(com.wellsey.rudder.data.Kind.TV).isNotEmpty() || vm.servicesFor(com.wellsey.rudder.data.Kind.MOVIE).isNotEmpty() || vm.lidarr().isNotEmpty()
+    val torrentApps = services.filter { it.type.isTorrent }
+    val usenetApps = services.filter { it.type.isUsenet }
+    val views = buildList {
+        if (hasArr) add("queue" to "Sonarr & Radarr")
+        if (torrentApps.isNotEmpty()) add("torrents" to (torrentApps.map { it.type.label }.distinct().singleOrNull() ?: "Torrents"))
+        if (usenetApps.isNotEmpty()) add("usenet" to (usenetApps.map { it.type.label }.distinct().singleOrNull() ?: "Usenet"))
+    }.ifEmpty { listOf("queue" to "Sonarr & Radarr") }
+    var saved by rememberPref("downloads.view", views.first().first)
+    val view = views.firstOrNull { it.first == saved }?.first ?: views.first().first
+    val pick by DownloadsPick.view.collectAsState()
     androidx.compose.runtime.LaunchedEffect(pick) {
-        pick?.let { view = if ((it && hasQbit) || !hasArr) "torrents" else "queue" }
-        DownloadsPick.torrents.value = null
+        pick?.let { p -> if (views.any { it.first == p }) saved = p }
+        DownloadsPick.view.value = null
     }
     val header: @Composable () -> Unit = {
         ScreenTitle("Downloads")
-        if (hasArr && hasQbit) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                Pill("Sonarr & Radarr", !showTorrents) { view = "queue" }
-                Pill("qBittorrent", showTorrents) { view = "torrents" }
+        if (views.size > 1) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                items(views) { (k, label) -> Pill(label, view == k) { saved = k } }
             }
         }
     }
-    if (showTorrents && hasQbit) TorrentsList(vm, header) else QueueScreen(vm, header)
+    when (view) {
+        "torrents" -> TorrentsList(vm, header)
+        "usenet" -> UsenetList(vm, header)
+        else -> QueueScreen(vm, header)
+    }
 }
 
 private enum class TFilter(val label: String) { All("All"), Downloading("Downloading"), Seeding("Seeding"), Paused("Paused"), Done("Completed") }
@@ -137,8 +147,8 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
     val selecting = selected.isNotEmpty()
 
     /** Runs [block] once per qBittorrent with that server's hashes. */
-    fun each(list: List<Torrent>, ok: String, block: suspend (QbitClient, List<String>) -> Unit) {
-        list.groupBy { it.serviceId }.forEach { (sid, ts) -> vm.qbitAct(sid, { err -> toast(err, ok) }) { block(it, ts.map { t -> t.hash }) } }
+    fun each(list: List<Torrent>, ok: String, block: suspend (com.wellsey.rudder.data.TorrentClient, List<String>) -> Unit) {
+        list.groupBy { it.serviceId }.forEach { (sid, ts) -> vm.torrentAct(sid, { err -> toast(err, ok) }) { block(it, ts.map { t -> t.hash }) } }
     }
 
     fun removeLater(list: List<Torrent>, files: Boolean) {
@@ -150,7 +160,7 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
             list.groupBy { it.serviceId }.forEach { (sid, ts) ->
                 val cfg = com.wellsey.rudder.data.ServiceStore.get(sid) ?: return@forEach
                 try {
-                    QbitClient(cfg).deleteMany(ts.map { it.hash }, files)
+                    com.wellsey.rudder.data.TorrentClient.of(cfg)?.deleteMany(ts.map { it.hash }, files)
                 } catch (e: Exception) {
                     err = com.wellsey.rudder.data.Http.friendly(e)
                 }
@@ -173,8 +183,8 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
                         Text(if (t.altSpeed) "Slow mode is on" else "Full speed", color = Palette.Dim, fontSize = 13.sp)
                     }
                     IconButton(onClick = {
-                        val s = vm.qbit().firstOrNull() ?: return@IconButton
-                        vm.qbitAct(s.id, { err -> toast(err, if (t.altSpeed) "Full speed" else "Slow mode on") }) { it.toggleAltSpeed() }
+                        val s = vm.torrentApps().firstOrNull { it.type != com.wellsey.rudder.data.ServiceType.DELUGE } ?: return@IconButton
+                        vm.torrentAct(s.id, { err -> toast(err, if (t.altSpeed) "Full speed" else "Slow mode on") }) { it.toggleAltSpeed() }
                     }) {
                         Icon(Icons.Rounded.Speed, "Toggle slow mode", tint = if (t.altSpeed) Palette.Amber else Palette.Dim)
                     }
@@ -219,7 +229,7 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
         items(shown, key = { it.key }) { t ->
             val on = t.key in selected
             Swipeable(
-                onRight = { vm.qbitAct(t.serviceId, { err -> toast(err, if (t.paused) "Resumed" else "Paused") }) { if (t.paused) it.resume(t.hash) else it.pause(t.hash) } },
+                onRight = { vm.torrentAct(t.serviceId, { err -> toast(err, if (t.paused) "Resumed" else "Paused") }) { if (t.paused) it.resume(t.hash) else it.pause(t.hash) } },
                 onLeft = { removeLater(listOf(t), false) },
                 rightIcon = if (t.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                 enabled = !selecting,
@@ -245,7 +255,7 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
                         }
                         if (!selecting) {
                             IconButton(onClick = {
-                                vm.qbitAct(t.serviceId, { err -> toast(err, if (t.paused) "Resumed" else "Paused") }) {
+                                vm.torrentAct(t.serviceId, { err -> toast(err, if (t.paused) "Resumed" else "Paused") }) {
                                     if (t.paused) it.resume(t.hash) else it.pause(t.hash)
                                 }
                             }) {

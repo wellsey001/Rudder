@@ -21,7 +21,7 @@ object MascotIcon {
         ServiceType.JELLYFIN -> R.drawable.mascot_jellyfin
         ServiceType.JELLYSTAT -> R.drawable.mascot_jellystat
         ServiceType.UNRAID -> R.drawable.mascot_unraid
-        null -> R.drawable.mascot_rudder
+        else -> R.drawable.mascot_rudder
     }
 
     fun bitmap(ctx: Context, t: ServiceType?): Bitmap? = runCatching {

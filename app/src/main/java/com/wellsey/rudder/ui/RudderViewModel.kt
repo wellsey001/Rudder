@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui
 
+import kotlinx.coroutines.withContext
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -91,6 +92,11 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     private fun arr() = services.value.filter { it.type.isArr }
     fun seerr() = of(ServiceType.SEERR)
     fun qbit() = of(ServiceType.QBITTORRENT)
+    /** qBittorrent, Transmission and Deluge. */
+    fun torrentApps() = services.value.filter { it.type.isTorrent }
+    /** SABnzbd and NZBGet. */
+    fun usenetApps() = services.value.filter { it.type.isUsenet }
+    fun lidarr() = of(ServiceType.LIDARR)
 
     fun client(serviceId: String): ArrClient? = ServiceStore.get(serviceId)?.let { ArrClient(it) }
 
@@ -107,6 +113,18 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
                 ServiceType.JELLYFIN -> JellyfinClient(s).version()
                 ServiceType.JELLYSTAT -> {
                     JellystatClient(s).ping()
+                    ""
+                }
+                ServiceType.LIDARR -> com.wellsey.rudder.data.LidarrClient(s).let { c -> c.ping(); "" }
+                ServiceType.EMBY -> JellyfinClient(s).version()
+                ServiceType.TRANSMISSION, ServiceType.DELUGE -> {
+                    com.wellsey.rudder.data.TorrentClient.of(s)!!.transfer()
+                    ""
+                }
+                ServiceType.BAZARR, ServiceType.SABNZBD, ServiceType.NZBGET, ServiceType.JACKETT, ServiceType.NZBHYDRA, ServiceType.PLEX,
+                ServiceType.TAUTULLI, ServiceType.TDARR, ServiceType.UPTIME_KUMA, ServiceType.PORTAINER, ServiceType.AUDIOBOOKSHELF -> {
+                    val err = withContext(kotlinx.coroutines.Dispatchers.IO) { com.wellsey.rudder.data.Reach.check(com.wellsey.rudder.data.Reach.base(s), s) }
+                    if (err != null) throw com.wellsey.rudder.data.HttpError(0, err)
                     ""
                 }
             }
@@ -129,6 +147,8 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             val q = up.map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }
             launch { refreshRequests() }
             launch { refreshTorrents() }
+            launch { refreshUsenet() }
+            launch { refreshMusic() }
             launch { refreshServer() }
             refreshIndexers()
             refreshJellyfin()
@@ -202,9 +222,11 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun refreshTorrents() {
-        val list = qbit()
-        val t = list.map { s -> viewModelScope.async { runCatching { QbitClient(s).torrents() }.getOrDefault(emptyList()) } }
-        val info = list.firstOrNull()?.let { runCatching { QbitClient(it).transfer() }.getOrNull() }
+        val list = torrentApps()
+        val t = list.map { s -> viewModelScope.async { runCatching { com.wellsey.rudder.data.TorrentClient.of(s)!!.torrents() }.getOrDefault(emptyList()) } }
+        // Speeds added up across torrent apps; slow mode is the first app's.
+        val infos = list.map { s -> viewModelScope.async { runCatching { com.wellsey.rudder.data.TorrentClient.of(s)!!.transfer() }.getOrNull() } }.awaitAll().filterNotNull()
+        val info = infos.firstOrNull()?.let { f -> Transfer(infos.sumOf { it.dlSpeed }, infos.sumOf { it.upSpeed }, f.altSpeed) }
         _torrents.value = t.awaitAll().flatten()
         _transfer.value = info
         touched()
@@ -270,7 +292,19 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     private val _jellyfinError = MutableStateFlow<String?>(null)
     val jellyfinError: StateFlow<String?> = _jellyfinError
 
-    fun jellyfinService() = services.value.firstOrNull { it.type == ServiceType.JELLYFIN }
+    /** Jellyfin or Emby: they share a page (Emby is where Jellyfin came from). */
+    val mediaServerType = MutableStateFlow(ServiceType.JELLYFIN)
+
+    fun jellyfinService() = services.value.firstOrNull { it.type == mediaServerType.value }
+        ?: services.value.firstOrNull { it.type == ServiceType.JELLYFIN || it.type == ServiceType.EMBY }
+
+    fun useMediaServer(t: ServiceType) {
+        if (mediaServerType.value == t) return
+        mediaServerType.value = t
+        _jellyfin.value = null
+        _jellyfinError.value = null
+        refreshJellyfin()
+    }
 
     fun refreshJellyfin(sessionsOnly: Boolean = false) {
         val s = jellyfinService() ?: run { _jellyfin.value = null; return }
@@ -358,6 +392,39 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     fun qbitAct(serviceId: String, done: (String?) -> Unit, block: suspend (QbitClient) -> Unit) {
         val s = ServiceStore.get(serviceId) ?: return done("That service no longer exists")
         run(done, { reloadTorrents() }) { block(QbitClient(s)) }
+    }
+
+    /** Like [qbitAct], for any torrent app. */
+    fun torrentAct(serviceId: String, done: (String?) -> Unit, block: suspend (com.wellsey.rudder.data.TorrentClient) -> Unit) {
+        val s = ServiceStore.get(serviceId) ?: return done("That service no longer exists")
+        val c = com.wellsey.rudder.data.TorrentClient.of(s) ?: return done("Not a torrent app")
+        run(done, { reloadTorrents() }) { block(c) }
+    }
+
+    // ---- Usenet (SABnzbd, NZBGet) ----
+    private val _usenet = MutableStateFlow<List<com.wellsey.rudder.data.UsenetState>>(emptyList())
+    val usenet: StateFlow<List<com.wellsey.rudder.data.UsenetState>> = _usenet
+
+    suspend fun refreshUsenet() {
+        _usenet.value = usenetApps().map { s -> viewModelScope.async { runCatching { com.wellsey.rudder.data.UsenetClient.of(s)!!.state() }.getOrNull() } }.awaitAll().filterNotNull()
+    }
+
+    fun usenetAct(serviceId: String, done: (String?) -> Unit, block: suspend (com.wellsey.rudder.data.UsenetClient) -> Unit) {
+        val s = ServiceStore.get(serviceId) ?: return done("That service no longer exists")
+        val c = com.wellsey.rudder.data.UsenetClient.of(s) ?: return done("Not a Usenet app")
+        run(done, { viewModelScope.launch { refreshUsenet() } }) { block(c) }
+    }
+
+    // ---- Music (Lidarr) ----
+    private val _artists = MutableStateFlow<List<com.wellsey.rudder.data.Artist>>(emptyList())
+    val artists: StateFlow<List<com.wellsey.rudder.data.Artist>> = _artists
+
+    suspend fun refreshMusic() {
+        _artists.value = lidarr().map { s -> viewModelScope.async { runCatching { com.wellsey.rudder.data.LidarrClient(s).artists() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
+    }
+
+    fun reloadMusic() {
+        viewModelScope.launch { refreshMusic() }
     }
 
     private fun run(done: (String?) -> Unit, after: () -> Unit, block: suspend () -> Unit) {

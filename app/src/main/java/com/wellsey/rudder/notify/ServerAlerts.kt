@@ -72,6 +72,19 @@ object ServerAlerts {
             }
         }
 
+        if (problemsEnabled(ctx)) {
+            // Uptime Kuma: anything that's gone down.
+            services.filter { it.type == ServiceType.UPTIME_KUMA }.forEach { s ->
+                val down = runCatching { com.wellsey.rudder.data.KumaClient(s).monitors() }.getOrDefault(emptyList()).filter { it.status == 0 }
+                down.forEach { now += "kuma:${s.id}:${it.name}" }
+                val fresh = down.filter { "kuma:${s.id}:${it.name}" !in before }
+                if (fresh.isNotEmpty()) post(
+                    ctx, ServiceType.UPTIME_KUMA, if (fresh.size == 1) "${fresh[0].name} is down" else "${fresh.size} things are down",
+                    fresh.map { "${it.name} isn't answering" }, "Server", "kuma:${s.id}"
+                )
+            }
+        }
+
         if (stuckEnabled(ctx)) {
             services.filter { it.type.isArr }.forEach { s ->
                 val stuck = runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()).filter { it.stuck }

@@ -43,7 +43,30 @@ data class Torrent(
 data class Transfer(val dlSpeed: Long, val upSpeed: Long, val altSpeed: Boolean)
 
 /** Talks to qBittorrent's Web UI API (v2), logging in with a session cookie. */
-class QbitClient(private val s: ServiceConfig) {
+/** What Rudder needs from any torrent app (qBittorrent, Transmission, Deluge). Hashes may be ["all"]. */
+interface TorrentClient {
+    suspend fun torrents(): List<Torrent>
+    suspend fun transfer(): Transfer
+    suspend fun pauseMany(hashes: List<String>)
+    suspend fun resumeMany(hashes: List<String>)
+    suspend fun deleteMany(hashes: List<String>, deleteFiles: Boolean)
+    suspend fun addUrls(urls: String)
+    suspend fun toggleAltSpeed() {}
+    suspend fun pause(hash: String) = pauseMany(listOf(hash))
+    suspend fun resume(hash: String) = resumeMany(listOf(hash))
+    suspend fun delete(hash: String, deleteFiles: Boolean) = deleteMany(listOf(hash), deleteFiles)
+
+    companion object {
+        fun of(s: ServiceConfig): TorrentClient? = when (s.type) {
+            ServiceType.QBITTORRENT -> QbitClient(s)
+            ServiceType.TRANSMISSION -> TransmissionClient(s)
+            ServiceType.DELUGE -> DelugeClient(s)
+            else -> null
+        }
+    }
+}
+
+class QbitClient(private val s: ServiceConfig) : TorrentClient {
     companion object {
         private val cookies = ConcurrentHashMap<String, String>()
 
@@ -106,7 +129,7 @@ class QbitClient(private val s: ServiceConfig) {
 
     suspend fun version(): String = send("GET", "/api/v2/app/version").trim()
 
-    suspend fun torrents(): List<Torrent> {
+    override suspend fun torrents(): List<Torrent> {
         val a = JSONArray(send("GET", "/api/v2/torrents/info?sort=added_on&reverse=true"))
         return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
             Torrent(
@@ -118,15 +141,15 @@ class QbitClient(private val s: ServiceConfig) {
         }
     }
 
-    suspend fun transfer(): Transfer {
+    override suspend fun transfer(): Transfer {
         val o = JSONObject(send("GET", "/api/v2/transfer/info"))
         val alt = runCatching { send("GET", "/api/v2/transfer/speedLimitsMode").trim() == "1" }.getOrDefault(false)
         return Transfer(o.optLong("dl_info_speed"), o.optLong("up_info_speed"), alt)
     }
 
     // qBittorrent 5 renamed pause/resume to stop/start; try the new names first.
-    suspend fun pause(hash: String) = either("/api/v2/torrents/stop", "/api/v2/torrents/pause", "hashes=$hash")
-    suspend fun resume(hash: String) = either("/api/v2/torrents/start", "/api/v2/torrents/resume", "hashes=$hash")
+    override suspend fun pause(hash: String) = either("/api/v2/torrents/stop", "/api/v2/torrents/pause", "hashes=$hash")
+    override suspend fun resume(hash: String) = either("/api/v2/torrents/start", "/api/v2/torrents/resume", "hashes=$hash")
 
     private suspend fun either(newPath: String, oldPath: String, form: String) {
         try {
@@ -137,19 +160,19 @@ class QbitClient(private val s: ServiceConfig) {
     }
 
     /** Several at once; pass ["all"] for every torrent. */
-    suspend fun pauseMany(hashes: List<String>) = either("/api/v2/torrents/stop", "/api/v2/torrents/pause", "hashes=" + hashes.joinToString("|"))
-    suspend fun resumeMany(hashes: List<String>) = either("/api/v2/torrents/start", "/api/v2/torrents/resume", "hashes=" + hashes.joinToString("|"))
-    suspend fun deleteMany(hashes: List<String>, deleteFiles: Boolean) {
+    override suspend fun pauseMany(hashes: List<String>) = either("/api/v2/torrents/stop", "/api/v2/torrents/pause", "hashes=" + hashes.joinToString("|"))
+    override suspend fun resumeMany(hashes: List<String>) = either("/api/v2/torrents/start", "/api/v2/torrents/resume", "hashes=" + hashes.joinToString("|"))
+    override suspend fun deleteMany(hashes: List<String>, deleteFiles: Boolean) {
         if (hashes.isEmpty()) return
         send("POST", "/api/v2/torrents/delete", "hashes=" + hashes.joinToString("|") + "&deleteFiles=$deleteFiles")
     }
 
-    suspend fun delete(hash: String, deleteFiles: Boolean) {
+    override suspend fun delete(hash: String, deleteFiles: Boolean) {
         send("POST", "/api/v2/torrents/delete", "hashes=$hash&deleteFiles=$deleteFiles")
     }
 
     /** Adds magnet links or torrent URLs, one per line. */
-    suspend fun addUrls(urls: String) = add(listOf("urls" to urls.toByteArray()), null)
+    override suspend fun addUrls(urls: String) = add(listOf("urls" to urls.toByteArray()), null)
 
     /** Adds a .torrent file. */
     suspend fun addFile(name: String, bytes: ByteArray) = add(emptyList(), name to bytes)
@@ -172,7 +195,7 @@ class QbitClient(private val s: ServiceConfig) {
         if (r.trim().startsWith("Fail", ignoreCase = true)) throw HttpError(415, "qBittorrent couldn't add that torrent")
     }
 
-    suspend fun toggleAltSpeed() {
+    override suspend fun toggleAltSpeed() {
         send("POST", "/api/v2/transfer/toggleSpeedLimitsMode")
     }
 }

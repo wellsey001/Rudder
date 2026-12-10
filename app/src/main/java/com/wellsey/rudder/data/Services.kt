@@ -23,6 +23,10 @@ enum class ServiceType(
     val usesLogin: Boolean = false,
     /** The header the API key goes in. */
     val keyHeader: String = "X-Api-Key",
+    /** Some services take the key in the address instead (…?apikey=…). */
+    val keyQuery: String? = null,
+    /** True when it works without an API key (login, or no auth at all). */
+    val keyOptional: Boolean = false,
 ) {
     SONARR("Sonarr", 8989, true, "/api/v3/system/status", 0xFF35C5F4, "In Sonarr: Settings → General → API Key"),
     RADARR("Radarr", 7878, true, "/api/v3/system/status", 0xFFFFC230, "In Radarr: Settings → General → API Key"),
@@ -31,9 +35,26 @@ enum class ServiceType(
     PROWLARR("Prowlarr", 9696, true, "/api/v1/system/status", 0xFFE66001, "In Prowlarr: Settings → General → API Key"),
     JELLYFIN("Jellyfin", 8096, true, "/System/Info", 0xFFAA5CC3, "In Jellyfin: Dashboard → API Keys"),
     JELLYSTAT("Jellystat", 3000, true, "/api/getconfig", 0xFF00A4DC, "In Jellystat: Settings → API Keys", keyHeader = "x-api-token"),
-    UNRAID("Unraid", 80, true, "/graphql", 0xFFF15A2C, "In Unraid: Settings → Management Access → API Keys (give it the Admin role, or read access plus Docker control)", keyHeader = "x-api-key");
+    UNRAID("Unraid", 80, true, "/graphql", 0xFFF15A2C, "In Unraid: Settings → Management Access → API Keys (give it the Admin role, or read access plus Docker control)", keyHeader = "x-api-key"),
+    LIDARR("Lidarr", 8686, true, "/api/v1/system/status", 0xFF1DB954, "In Lidarr: Settings → General → API Key"),
+    BAZARR("Bazarr", 6767, true, "/api/system/status", 0xFFD9A441, "In Bazarr: Settings → General → API Key", keyHeader = "X-API-KEY"),
+    SABNZBD("SABnzbd", 8080, true, "/api?mode=version&output=json", 0xFFF2C744, "In SABnzbd: Config → General → API Key", keyQuery = "apikey"),
+    NZBGET("NZBGet", 6789, true, "/jsonrpc/version", 0xFF6FBF4A, "Your NZBGet control username and password (Settings → Security)", usesLogin = true),
+    TRANSMISSION("Transmission", 9091, true, "/transmission/rpc", 0xFFE0484A, "Your Transmission web username and password, if you set one", usesLogin = true),
+    DELUGE("Deluge", 8112, true, "/json", 0xFF4B7BC9, "Your Deluge Web UI password (leave the username blank)", usesLogin = true),
+    JACKETT("Jackett", 9117, true, "/api/v2.0/indexers/all/results/torznab/api?t=caps", 0xFFB5651D, "On Jackett's home page, top right: API Key", keyQuery = "apikey"),
+    NZBHYDRA("NZBHydra2", 5076, true, "/api?t=caps", 0xFF2D8F85, "In NZBHydra2: Config → Main → Security → API key", keyQuery = "apikey"),
+    PLEX("Plex", 32400, true, "/library/sections", 0xFFE5A00D, "Your Plex token: in Plex Web, open any item → ⋯ → Get Info → View XML, and copy X-Plex-Token from the address", keyHeader = "X-Plex-Token"),
+    EMBY("Emby", 8096, true, "/System/Info", 0xFF52B54B, "In Emby: Settings → Advanced → API Keys", keyHeader = "X-Emby-Token"),
+    TAUTULLI("Tautulli", 8181, true, "/api/v2?cmd=get_tautulli_info", 0xFFE6A01D, "In Tautulli: Settings → Web Interface → API key", keyQuery = "apikey"),
+    TDARR("Tdarr", 8265, true, "/api/v2/status", 0xFF3F51B5, "Only if you turned on authentication: Tdarr → Tools → API keys. Otherwise leave blank.", keyHeader = "x-api-key", keyOptional = true),
+    UPTIME_KUMA("Uptime Kuma", 3001, true, "/metrics", 0xFF5CDD8B, "In Uptime Kuma: Settings → API Keys → Add API Key"),
+    PORTAINER("Portainer", 9000, true, "/api/endpoints", 0xFF13BEF9, "In Portainer: your profile (top right) → Access tokens → Add access token"),
+    AUDIOBOOKSHELF("Audiobookshelf", 13378, true, "/api/libraries", 0xFFC88B3A, "In Audiobookshelf: Settings → Users → your user → API Token");
 
     val isArr: Boolean get() = this == SONARR || this == RADARR
+    val isTorrent: Boolean get() = this == QBITTORRENT || this == TRANSMISSION || this == DELUGE
+    val isUsenet: Boolean get() = this == SABNZBD || this == NZBGET
 }
 
 data class ServiceConfig(
@@ -60,7 +81,25 @@ data class ServiceConfig(
             mapOf("Authorization" to "MediaBrowser Client=\"Rudder\", Device=\"Android\", DeviceId=\"rudder-$id\", Version=\"1.0\", Token=\"$apiKey\"")
         // qBittorrent 5.2+ can use an API key instead of a login.
         type == ServiceType.QBITTORRENT -> mapOf("Authorization" to "Bearer $apiKey")
+        type == ServiceType.AUDIOBOOKSHELF -> mapOf("Authorization" to "Bearer $apiKey")
+        // Uptime Kuma's metrics take the API key as the password, with no username.
+        type == ServiceType.UPTIME_KUMA -> mapOf("Authorization" to basic("", apiKey))
+        type.keyQuery != null -> emptyMap()
         else -> mapOf(type.keyHeader to apiKey)
+    } + loginHeader()
+
+    /** NZBGet and Transmission use a plain username and password. */
+    private fun loginHeader(): Map<String, String> =
+        if ((type == ServiceType.NZBGET || type == ServiceType.TRANSMISSION) && (username.isNotBlank() || password.isNotBlank()))
+            mapOf("Authorization" to basic(username, password)) else emptyMap()
+
+    private fun basic(u: String, p: String) = "Basic " + android.util.Base64.encodeToString("$u:$p".toByteArray(), android.util.Base64.NO_WRAP)
+
+    /** [url] with the API key added for services that take it in the address. */
+    fun withKey(url: String): String {
+        val q = type.keyQuery ?: return url
+        if (apiKey.isBlank()) return url
+        return url + (if ('?' in url) "&" else "?") + q + "=" + java.net.URLEncoder.encode(apiKey, "UTF-8")
     }
 
     companion object {

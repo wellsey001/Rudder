@@ -110,6 +110,17 @@ private class Lines(
             }
             ServiceType.JELLYFIN, ServiceType.JELLYSTAT -> Line(watchingLine() + away, Level.Good)
             ServiceType.UNRAID -> Line("Disks, containers and array$away", Level.Good)
+            ServiceType.TRANSMISSION, ServiceType.DELUGE -> Line(downloads(), Level.Good)
+            ServiceType.SABNZBD, ServiceType.NZBGET -> Line("Usenet downloads$away", Level.Good)
+            ServiceType.LIDARR -> Line("Artists and albums$away", Level.Good)
+            ServiceType.BAZARR -> Line("Missing subtitles$away", Level.Good)
+            ServiceType.JACKETT, ServiceType.NZBHYDRA -> Line("Search your indexers$away", Level.Good)
+            ServiceType.PLEX, ServiceType.EMBY -> Line("Watching now, new and continue$away", Level.Good)
+            ServiceType.TAUTULLI -> Line("Plex watch stats$away", Level.Good)
+            ServiceType.TDARR -> Line("Conversion queue$away", Level.Good)
+            ServiceType.UPTIME_KUMA -> Line("Uptime of everything$away", Level.Good)
+            ServiceType.PORTAINER -> Line("Containers$away", Level.Good)
+            ServiceType.AUDIOBOOKSHELF -> Line("Audiobooks and listening$away", Level.Good)
         }
     }
 
@@ -126,10 +137,13 @@ private class Lines(
         Tab.Discover -> Line("Find something new to request", Level.Good)
         Tab.Watch -> Line(watchingLine() + " · TV remote", Level.Good)
         Tab.Indexers -> if ((failing ?: 0) > 0) Line("$failing ${if (failing == 1) "indexer has" else "indexers have"} a problem", Level.Warn) else Line("Indexer health and search", Level.Good)
-        Tab.Server -> Line("Unraid disks, containers and stats", Level.Good)
+        Tab.Server -> Line("Your server, stats and monitoring", Level.Good)
         Tab.Shows -> Line("$shows shows", Level.Good)
         Tab.Films -> Line("$films films", Level.Good)
         Tab.Requests -> Line(if (pending > 0) "$pending waiting" else "All sorted", if (pending > 0) Level.Warn else Level.Good)
+        Tab.Music -> Line("Artists, albums and what's missing", Level.Good)
+        Tab.Subtitles -> Line("Missing subtitles and recent finds", Level.Good)
+        Tab.Books -> Line("Audiobooks and listening", Level.Good)
         Tab.Home, Tab.More -> Line("", Level.Good)
     }
 }
@@ -142,14 +156,23 @@ private fun Level.colour(): Color = when (this) {
     Level.Unknown -> Palette.Faint
 }
 
-/** Which half of the Server tab to show when it's opened from a service (true = Jellystat). */
+/** Which part of the Server tab to show when it's opened from a service: the service's type name. */
 object ServerPick {
-    val jelly = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+    val view = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }
 
-/** Which half of Downloads to show when opened from somewhere (true = qBittorrent, false = Sonarr & Radarr queue). */
+/** Which app the Watch and Indexers tabs show when opened from a service. */
+object WatchPick {
+    val view = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+}
+
+object IndexerPick {
+    val view = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+}
+
+/** Which part of Downloads to show when opened from somewhere: "queue", "torrents" or "usenet". */
 object DownloadsPick {
-    val torrents = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+    val view = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }
 
 /** Which half of Requests to show when opened from somewhere (true = Discover). */
@@ -159,9 +182,11 @@ object RequestsPick {
 
 /** Where tapping a service in the menu takes you (and, for the Server tab, which half). */
 internal fun destination(t: ServiceType): Tab {
-    if (t == ServiceType.JELLYSTAT) ServerPick.jelly.value = true
-    if (t == ServiceType.UNRAID) ServerPick.jelly.value = false
-    if (t == ServiceType.QBITTORRENT) DownloadsPick.torrents.value = true
+    if (tabFor(t) == Tab.Server) ServerPick.view.value = t.name
+    if (tabFor(t) == Tab.Watch) WatchPick.view.value = t.name
+    if (tabFor(t) == Tab.Indexers) IndexerPick.view.value = t.name
+    if (t.isTorrent) DownloadsPick.view.value = "torrents"
+    if (t.isUsenet) DownloadsPick.view.value = "usenet"
     if (t == ServiceType.SEERR) RequestsPick.discover.value = false
     return tabFor(t)
 }
@@ -173,7 +198,13 @@ private fun tabFor(t: ServiceType): Tab = when (t) {
     ServiceType.QBITTORRENT -> Tab.Downloads
     ServiceType.PROWLARR -> Tab.Indexers
     ServiceType.JELLYFIN -> Tab.Watch
-    ServiceType.JELLYSTAT, ServiceType.UNRAID -> Tab.Server
+    ServiceType.JELLYSTAT, ServiceType.UNRAID, ServiceType.TAUTULLI, ServiceType.TDARR, ServiceType.UPTIME_KUMA, ServiceType.PORTAINER -> Tab.Server
+    ServiceType.TRANSMISSION, ServiceType.DELUGE, ServiceType.SABNZBD, ServiceType.NZBGET -> Tab.Downloads
+    ServiceType.LIDARR -> Tab.Music
+    ServiceType.BAZARR -> Tab.Subtitles
+    ServiceType.AUDIOBOOKSHELF -> Tab.Books
+    ServiceType.JACKETT, ServiceType.NZBHYDRA -> Tab.Indexers
+    ServiceType.PLEX, ServiceType.EMBY -> Tab.Watch
 }
 
 /** The menu that slides in from the left: every service, and where it lives in Rudder. */

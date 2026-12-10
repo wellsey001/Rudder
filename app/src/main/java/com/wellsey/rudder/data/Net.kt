@@ -148,8 +148,14 @@ object Reach {
             if (r.code !in 200..299) throw HttpError(r.code, if (r.code == 403) "qBittorrent needs a username and password" else "qBittorrent replied ${r.code}")
         } else if (s.type == ServiceType.UNRAID) {
             UnraidClient.query(base, s, "query { online }", timeoutMs = timeoutMs)
+        } else if (s.type == ServiceType.TRANSMISSION) {
+            // Transmission answers 409 with a session id when the login is right.
+            val r = Http.call("GET", base + s.type.pingPath, s.authHeaders(), timeoutMs = timeoutMs)
+            if (r.code != 409 && r.code !in 200..299) throw HttpError(r.code, if (r.code == 401) "Transmission refused the username or password" else "Transmission replied ${r.code}")
+        } else if (s.type == ServiceType.DELUGE) {
+            DelugeClient.login(base, s, timeoutMs)
         } else {
-            Http.send("GET", base + s.type.pingPath, s.authHeaders(), timeoutMs = timeoutMs)
+            Http.send("GET", s.withKey(base + s.type.pingPath), s.authHeaders(), timeoutMs = timeoutMs)
         }
         null
     } catch (e: Exception) {
