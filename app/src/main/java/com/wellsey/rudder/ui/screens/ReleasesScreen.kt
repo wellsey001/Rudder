@@ -63,7 +63,7 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
     val ctx = LocalContext.current
     var releases by remember { mutableStateOf<List<Release>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var sort by remember { mutableStateOf(ReleaseSort.Best) }
+    var sort by com.wellsey.rudder.ui.components.rememberEnumPref("releases.sort", ReleaseSort.Best)
     var showRejected by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Release?>(null) }
     var grabbed by remember { mutableStateOf(setOf<String>()) }
@@ -122,7 +122,7 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
     confirm?.let { rel ->
         GrabDialog(rel, onDismiss = { confirm = null }) {
             confirm = null
-            vm.act(r.serviceId, { err ->
+            vm.act(r.serviceId, { err -> if (err == null) com.wellsey.rudder.ui.components.Buzz.ok();
                 if (err == null) grabbed = grabbed + rel.guid
                 Toast.makeText(ctx, err ?: "Sent to your download client", Toast.LENGTH_SHORT).show()
             }, refresh = false) { it.grab(rel) }

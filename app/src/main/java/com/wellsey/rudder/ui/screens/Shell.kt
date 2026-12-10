@@ -204,6 +204,7 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
         ) {
             GlassBackground {
                 AnimatedContent(tab, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "tabs") { t ->
+                    TabFrame(vm, t) {
                     when (t) {
                         Tab.Home -> HomeScreen(vm, nav)
                         Tab.Shows -> LibraryScreen(vm, nav, Kind.TV)
@@ -217,7 +218,9 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                         Tab.Watch -> WatchScreen(vm)
                         Tab.Indexers -> IndexersScreen(vm)
                     }
+                    }
                 }
+                com.wellsey.rudder.ui.components.UndoBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
                 // Something opened from More keeps More lit up.
                 BottomBar(bar, if (tab in bar) tab else Tab.More, { tab = it }, Modifier.align(Alignment.BottomCenter))
             }
@@ -271,3 +274,40 @@ private fun BottomBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, m
 
 /** Space at the bottom of scrolling screens so the tab bar doesn't cover the last item. */
 val BottomBarSpace = 112.dp
+
+
+/** Services each tab depends on, for its "can't reach" banner. */
+private fun servicesFor(t: Tab): Set<ServiceType> = when (t) {
+    Tab.Shows -> setOf(ServiceType.SONARR)
+    Tab.Films -> setOf(ServiceType.RADARR)
+    Tab.Requests, Tab.Discover -> setOf(ServiceType.SEERR)
+    Tab.Downloads -> setOf(ServiceType.QBITTORRENT, ServiceType.SONARR, ServiceType.RADARR)
+    Tab.Calendar -> setOf(ServiceType.SONARR, ServiceType.RADARR)
+    Tab.Watch -> setOf(ServiceType.JELLYFIN)
+    Tab.Indexers -> setOf(ServiceType.PROWLARR)
+    Tab.Server -> setOf(ServiceType.UNRAID, ServiceType.JELLYSTAT)
+    Tab.Home, Tab.More -> emptySet()
+}
+
+/** Pull to refresh, "updated" time and offline banners for every tab (Home has its own). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun TabFrame(vm: RudderViewModel, t: Tab, content: @Composable () -> Unit) {
+    if (t == Tab.Home || t == Tab.More) {
+        content()
+        return
+    }
+    val services by vm.services.collectAsState()
+    val status by vm.status.collectAsState()
+    val updated by vm.updatedAt.collectAsState()
+    val loading by vm.loading.collectAsState()
+    val types = servicesFor(t)
+    val offline = services.filter { it.type in types && status[it.id]?.online == false }
+        .map { com.wellsey.rudder.ui.components.OfflineService(it.name, status[it.id]?.error.orEmpty()) }
+    val info = com.wellsey.rudder.ui.components.TabInfo(updated, offline) { vm.refreshAll() }
+    androidx.compose.runtime.CompositionLocalProvider(com.wellsey.rudder.ui.components.LocalTabInfo provides info) {
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = loading, onRefresh = { vm.refreshAll() }, modifier = Modifier.fillMaxSize()) {
+            content()
+        }
+    }
+}

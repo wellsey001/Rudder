@@ -73,7 +73,7 @@ fun IndexersScreen(vm: RudderViewModel) {
     var results by remember { mutableStateOf<List<Release>?>(null) }
     var searching by remember { mutableStateOf(false) }
     var searchError by remember { mutableStateOf<String?>(null) }
-    var sort by remember { mutableStateOf(ReleaseSort.Seeders) }
+    var sort by com.wellsey.rudder.ui.components.rememberEnumPref("indexers.sort", ReleaseSort.Seeders)
     var confirm by remember { mutableStateOf<Release?>(null) }
     var grabbed by remember { mutableStateOf(setOf<String>()) }
     var testing by remember { mutableStateOf(false) }
@@ -204,7 +204,7 @@ fun IndexersScreen(vm: RudderViewModel) {
                 }
                 Switch(
                     checked = ix.enabled,
-                    onCheckedChange = { on -> vm.prowlarrAct({ err -> if (err != null) toast(err) }) { it.setEnabled(ix, on) } },
+                    onCheckedChange = { on -> vm.prowlarrAct({ err -> if (err == null) com.wellsey.rudder.ui.components.Buzz.ok(); if (err != null) toast(err) }) { it.setEnabled(ix, on) } },
                     colors = SwitchDefaults.colors(checkedTrackColor = Palette.Accent, checkedThumbColor = Palette.OnAccent, checkedBorderColor = Color.Transparent)
                 )
             }
@@ -214,7 +214,7 @@ fun IndexersScreen(vm: RudderViewModel) {
     confirm?.let { rel ->
         GrabDialog(rel, onDismiss = { confirm = null }) {
             confirm = null
-            vm.prowlarrAct({ err ->
+            vm.prowlarrAct({ err -> if (err == null) com.wellsey.rudder.ui.components.Buzz.ok();
                 if (err == null) grabbed = grabbed + rel.guid
                 toast(err ?: "Sent to your download client")
             }, refresh = false) { it.grab(rel) }

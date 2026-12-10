@@ -52,23 +52,43 @@ import com.wellsey.rudder.ui.components.Progress
 import com.wellsey.rudder.ui.components.ScreenTitle
 import com.wellsey.rudder.ui.components.SearchField
 
-private enum class Sort(val label: String) { Az("A–Z"), Added("Recently added"), Missing("Missing") }
+private enum class Sort(val label: String) { Az("A–Z"), Added("Recently added"), Year("Newest"), Missing("Most missing"), Size("Biggest") }
+private enum class LFilter { All, Missing, Unmonitored, Airing, Complete }
+
+private fun LFilter.label(kind: Kind) = when (this) {
+    LFilter.All -> "All"
+    LFilter.Missing -> "Missing"
+    LFilter.Unmonitored -> "Unmonitored"
+    LFilter.Airing -> if (kind == Kind.TV) "Still airing" else "Coming soon"
+    LFilter.Complete -> if (kind == Kind.TV) "Complete" else "Downloaded"
+}
 
 @Composable
 fun LibraryScreen(vm: RudderViewModel, nav: Nav, kind: Kind) {
     val library by vm.library.collectAsState()
     val services by vm.services.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    var sort by rememberSaveable { mutableStateOf(Sort.Az) }
+    var sort by com.wellsey.rudder.ui.components.rememberEnumPref("library.sort.$kind", Sort.Az)
+    var filter by com.wellsey.rudder.ui.components.rememberEnumPref("library.filter.$kind", LFilter.All)
     val has = services.any { it.type == if (kind == Kind.TV) com.wellsey.rudder.data.ServiceType.SONARR else com.wellsey.rudder.data.ServiceType.RADARR }
 
-    val shown = remember(library, kind, query, sort) {
+    val shown = remember(library, kind, query, sort, filter) {
         val q = query.trim().lowercase()
-        val list = library.filter { it.kind == kind && (q.isEmpty() || it.title.lowercase().contains(q)) }
+        val list = library.filter { it.kind == kind && (q.isEmpty() || it.title.lowercase().contains(q)) }.filter { m ->
+            when (filter) {
+                LFilter.All -> true
+                LFilter.Missing -> m.monitored && !m.complete
+                LFilter.Unmonitored -> !m.monitored
+                LFilter.Airing -> if (kind == Kind.TV) m.status.lowercase() in setOf("continuing", "upcoming") else m.status.lowercase() != "released"
+                LFilter.Complete -> m.complete
+            }
+        }
         when (sort) {
             Sort.Az -> list.sortedBy { ArrClient.sortTitle(it.title) }
             Sort.Added -> list.sortedByDescending { it.added }
-            Sort.Missing -> list.filter { it.monitored && !it.complete }.sortedByDescending { it.missing }
+            Sort.Year -> list.sortedByDescending { it.year }
+            Sort.Missing -> list.sortedByDescending { it.missing }
+            Sort.Size -> list.sortedByDescending { it.sizeOnDisk }
         }
     }
 
@@ -90,8 +110,19 @@ fun LibraryScreen(vm: RudderViewModel, nav: Nav, kind: Kind) {
                     }
                 }
                 SearchField(query, { query = it }, if (kind == Kind.TV) "Search your shows" else "Search your films")
-                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Sort.entries.forEach { s -> Pill(s.label, sort == s) { sort = s } }
+                androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(LFilter.entries.size) { i -> val f = LFilter.entries[i]; Pill(f.label(kind), filter == f) { filter = f } }
+                }
+                androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    item { Text("Sort", color = Palette.Faint, fontSize = 12.sp) }
+                    items(Sort.entries.size) { i ->
+                        val o = Sort.entries[i]
+                        Text(
+                            o.label, fontSize = 13.sp, fontWeight = if (sort == o) FontWeight.Bold else FontWeight.Normal,
+                            color = if (sort == o) Palette.Accent else Palette.Dim,
+                            modifier = Modifier.press { sort = o }.padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
                 }
                 if (!has) MascotEmpty(if (kind == Kind.TV) com.wellsey.rudder.data.ServiceType.SONARR else com.wellsey.rudder.data.ServiceType.RADARR, if (kind == Kind.TV) "No Sonarr yet" else "No Radarr yet", if (kind == Kind.TV) "Add Sonarr in Settings to see your shows here." else "Add Radarr in Settings to see your films here.")
             }

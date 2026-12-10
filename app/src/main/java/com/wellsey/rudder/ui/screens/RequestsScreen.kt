@@ -80,7 +80,7 @@ fun RequestsSwitch(discover: Boolean, onChange: (Boolean) -> Unit) {
 private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
     val ctx = LocalContext.current
     val requests by vm.requests.collectAsState()
-    var filter by rememberSaveable { mutableStateOf(ReqFilter.Pending) }
+    var filter by com.wellsey.rudder.ui.components.rememberEnumPref("requests.filter", ReqFilter.Pending)
     var busy by remember { mutableStateOf(setOf<String>()) }
     val services by vm.services.collectAsState()
     val hasSeerr = services.any { it.type == com.wellsey.rudder.data.ServiceType.SEERR }
@@ -97,7 +97,7 @@ private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
 
     fun decide(r: SeerrRequest, approve: Boolean) {
         busy = busy + r.key
-        vm.seerrAct(r.serviceId, { err ->
+        vm.seerrAct(r.serviceId, { err -> if (err == null) com.wellsey.rudder.ui.components.Buzz.ok();
             busy = busy - r.key
             Toast.makeText(ctx, err ?: if (approve) "Approved ${r.title}" else "Declined ${r.title}", Toast.LENGTH_SHORT).show()
         }) { if (approve) it.approve(r.id) else it.decline(r.id) }

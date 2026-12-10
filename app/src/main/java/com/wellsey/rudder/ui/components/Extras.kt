@@ -1,0 +1,225 @@
+package com.wellsey.rudder.ui.components
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wellsey.rudder.util.Fmt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+// ---------- Haptics ----------
+
+/** A short tap for things that went through: approve, grab, remove. */
+fun View.confirmBuzz() {
+    performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+}
+
+/** Same buzz from places with no view to hand (callbacks after a network call). */
+object Buzz {
+    private var app: Context? = null
+    fun init(ctx: Context) {
+        app = ctx.applicationContext
+    }
+    fun ok() {
+        runCatching {
+            val v = app?.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator ?: return
+            v.vibrate(android.os.VibrationEffect.createPredefined(android.os.VibrationEffect.EFFECT_CLICK))
+        }
+    }
+}
+
+// ---------- Remembered filters ----------
+
+/** Sorts, filters and views each page should come back to. */
+object ViewPrefs {
+    private var prefs: SharedPreferences? = null
+    fun init(ctx: Context) {
+        if (prefs == null) prefs = ctx.applicationContext.getSharedPreferences("views", Context.MODE_PRIVATE)
+    }
+    fun get(key: String, default: String): String = prefs?.getString(key, null) ?: default
+    fun set(key: String, value: String) {
+        prefs?.edit()?.putString(key, value)?.apply()
+    }
+}
+
+/** Like rememberSaveable, but survives closing the app too. */
+@Composable
+fun rememberPref(key: String, default: String): MutableState<String> {
+    val state = remember(key) { mutableStateOf(ViewPrefs.get(key, default)) }
+    return remember(key) {
+        object : MutableState<String> {
+            override var value: String
+                get() = state.value
+                set(v) {
+                    state.value = v
+                    ViewPrefs.set(key, v)
+                }
+            override fun component1() = value
+            override fun component2(): (String) -> Unit = { value = it }
+        }
+    }
+}
+
+/** For enum filters: falls back to [default] if a saved name no longer exists. */
+@Composable
+inline fun <reified E : Enum<E>> rememberEnumPref(key: String, default: E): MutableState<E> {
+    val raw = rememberPref(key, default.name)
+    return remember(key) {
+        object : MutableState<E> {
+            override var value: E
+                get() = enumValues<E>().firstOrNull { it.name == raw.value } ?: default
+                set(v) {
+                    raw.value = v.name
+                }
+            override fun component1() = value
+            override fun component2(): (E) -> Unit = { value = it }
+        }
+    }
+}
+
+// ---------- Updated time and offline banner (shown under each tab's title) ----------
+
+data class OfflineService(val name: String, val error: String)
+
+/** What the tab around a page knows: when data last arrived and which of its services can't be reached. */
+data class TabInfo(val updatedAt: Long, val offline: List<OfflineService>, val retry: () -> Unit)
+
+val LocalTabInfo = compositionLocalOf<TabInfo?> { null }
+
+@Composable
+internal fun TabInfoLines(info: TabInfo) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            now = System.currentTimeMillis()
+        }
+    }
+    if (info.updatedAt > 0) {
+        val ago = Fmt.ago(Instant.ofEpochMilli(info.updatedAt)).ifBlank { "just now" }
+        Text("Updated $ago · pull down to refresh", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+    }
+    info.offline.forEach { o ->
+        Row(
+            Modifier.padding(top = 10.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp), fill = Palette.Red.copy(alpha = 0.10f))
+                .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.CloudOff, null, tint = Palette.Red, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text("Can't reach ${o.name}", color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                if (o.error.isNotBlank()) Text(o.error, color = Palette.Dim, fontSize = 12.sp, maxLines = 2)
+            }
+            Text("Try again", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.press(onClick = info.retry).padding(6.dp))
+        }
+    }
+}
+
+// ---------- Undo ----------
+
+/** Something about to happen, with a few seconds to take it back. [keys] hide the item from lists meanwhile. */
+data class Pending(val id: Long, val message: String, val keys: Set<String>, val commit: suspend () -> String?)
+
+object Undo {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val _current = MutableStateFlow<Pending?>(null)
+    val current: StateFlow<Pending?> = _current
+    private val _hidden = MutableStateFlow<Set<String>>(emptySet())
+    /** Keys of things waiting to be removed: lists leave them out. */
+    val hidden: StateFlow<Set<String>> = _hidden
+    private var job: Job? = null
+    private var onDone: (String?) -> Unit = {}
+
+    /** Shows [message] with Undo; after a few seconds runs [commit] (which returns an error, or null). */
+    fun later(message: String, keys: Set<String>, done: (String?) -> Unit = {}, commit: suspend () -> String?) {
+        flush()
+        val p = Pending(System.nanoTime(), message, keys, commit)
+        _current.value = p
+        _hidden.value = _hidden.value + keys
+        onDone = done
+        job = scope.launch {
+            delay(5000)
+            run(p)
+        }
+    }
+
+    fun undo() {
+        val p = _current.value ?: return
+        job?.cancel()
+        _current.value = null
+        _hidden.value = _hidden.value - p.keys
+    }
+
+    /** Commits whatever's waiting now (e.g. when another removal starts). */
+    fun flush() {
+        val p = _current.value ?: return
+        job?.cancel()
+        scope.launch { run(p) }
+    }
+
+    private suspend fun run(p: Pending) {
+        if (_current.value?.id == p.id) _current.value = null
+        val done = onDone
+        val err = runCatching { p.commit() }.getOrElse { it.message ?: "Something went wrong" }
+        // Leave it hidden briefly so it doesn't flash back before the list refreshes.
+        delay(if (err == null) 4000 else 0)
+        _hidden.value = _hidden.value - p.keys
+        done(err)
+    }
+}
+
+@Composable
+fun UndoBar(modifier: Modifier = Modifier) {
+    val p by Undo.current.collectAsState()
+    AnimatedVisibility(p != null, modifier, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+        val last = remember { mutableStateOf<Pending?>(null) }
+        p?.let { last.value = it }
+        val shown = last.value ?: return@AnimatedVisibility
+        Row(
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().glass(RoundedCornerShape(16.dp), fill = Palette.Bg.copy(alpha = 0.96f))
+                .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(shown.message, color = Palette.Text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 2)
+            Text("Undo", color = Palette.Accent, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, modifier = Modifier.press { Undo.undo() }.padding(12.dp))
+        }
+    }
+}

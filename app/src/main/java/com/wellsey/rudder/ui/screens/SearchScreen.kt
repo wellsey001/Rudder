@@ -200,7 +200,7 @@ fun SearchScreen(vm: RudderViewModel, nav: Nav) {
     confirm?.let { rel ->
         GrabDialog(rel, onDismiss = { confirm = null }) {
             confirm = null
-            vm.prowlarrAct({ err ->
+            vm.prowlarrAct({ err -> if (err == null) com.wellsey.rudder.ui.components.Buzz.ok();
                 if (err == null) grabbed = grabbed + rel.guid
                 Toast.makeText(ctx, err ?: "Sent to your download client", Toast.LENGTH_SHORT).show()
             }, refresh = false) { it.grab(rel) }

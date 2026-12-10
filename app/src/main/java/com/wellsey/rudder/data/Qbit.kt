@@ -136,6 +136,14 @@ class QbitClient(private val s: ServiceConfig) {
         }
     }
 
+    /** Several at once; pass ["all"] for every torrent. */
+    suspend fun pauseMany(hashes: List<String>) = either("/api/v2/torrents/stop", "/api/v2/torrents/pause", "hashes=" + hashes.joinToString("|"))
+    suspend fun resumeMany(hashes: List<String>) = either("/api/v2/torrents/start", "/api/v2/torrents/resume", "hashes=" + hashes.joinToString("|"))
+    suspend fun deleteMany(hashes: List<String>, deleteFiles: Boolean) {
+        if (hashes.isEmpty()) return
+        send("POST", "/api/v2/torrents/delete", "hashes=" + hashes.joinToString("|") + "&deleteFiles=$deleteFiles")
+    }
+
     suspend fun delete(hash: String, deleteFiles: Boolean) {
         send("POST", "/api/v2/torrents/delete", "hashes=$hash&deleteFiles=$deleteFiles")
     }

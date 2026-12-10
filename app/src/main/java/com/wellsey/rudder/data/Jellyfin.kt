@@ -71,6 +71,28 @@ class JellyfinClient(private val s: ServiceConfig) {
 
     suspend fun version(): String = JSONObject(call("GET", "/System/Info")).optString("Version")
 
+    /**
+     * Finds a show or film in Jellyfin (by TVDB/TMDB/IMDb id, else title and year) and returns
+     * the web link to its page, or null if Jellyfin doesn't have it.
+     */
+    suspend fun linkFor(title: String, year: Int, movie: Boolean, providerIds: Map<String, String>): String? {
+        val (uid, _) = user()
+        val term = java.net.URLEncoder.encode(title, "UTF-8")
+        val a = JSONObject(call("GET", "/Users/$uid/Items?searchTerm=$term&IncludeItemTypes=${if (movie) "Movie" else "Series"}&Recursive=true&Fields=ProviderIds,ProductionYear&Limit=25"))
+            .optJSONArray("Items") ?: return null
+        val items = (0 until a.length()).map { a.getJSONObject(it) }
+        val wanted = providerIds.filterValues { it.isNotBlank() && it != "0" }
+        val hit = items.firstOrNull { o ->
+            val ids = o.optJSONObject("ProviderIds") ?: return@firstOrNull false
+            wanted.any { (k, v) -> ids.keys().asSequence().any { it.equals(k, true) && ids.optString(it) == v } }
+        } ?: items.firstOrNull { it.optString("Name").equals(title, true) && (year == 0 || it.optInt("ProductionYear") == year) }
+            ?: items.firstOrNull { year > 0 && it.optInt("ProductionYear") == year }
+            ?: return null
+        val server = runCatching { JSONObject(call("GET", "/System/Info")).optString("Id") }.getOrDefault("")
+        val base = Reach.base(s)
+        return "$base/web/#/details?id=${hit.optString("Id")}" + if (server.isNotBlank()) "&serverId=$server" else ""
+    }
+
     /** The user whose "continue watching" to show: the one named in Settings, or the first admin. */
     private suspend fun user(): Pair<String, String> {
         users[s.id + ":" + s.username]?.let { return it }

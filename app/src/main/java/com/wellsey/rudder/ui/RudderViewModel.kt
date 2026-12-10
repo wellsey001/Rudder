@@ -62,11 +62,12 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     private val _jelly = MutableStateFlow<JellyStats?>(null)
     val jelly: StateFlow<JellyStats?> = _jelly
     /** How far back the Jellystat page looks. */
-    val jellyDays = MutableStateFlow(30)
+    val jellyDays = MutableStateFlow(com.wellsey.rudder.ui.components.ViewPrefs.get("jellystat.days", "30").toIntOrNull() ?: 30)
 
     fun setJellyDays(d: Int) {
         if (jellyDays.value == d) return
         jellyDays.value = d
+        com.wellsey.rudder.ui.components.ViewPrefs.set("jellystat.days", d.toString())
         viewModelScope.launch {
             services.value.firstOrNull { it.type == ServiceType.JELLYSTAT }?.let { s ->
                 runCatching { JellystatClient(s).stats(d) }.getOrNull()?.let { _jelly.value = it }
@@ -75,6 +76,12 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     }
     private val _status = MutableStateFlow<Map<String, ServiceStatus>>(emptyMap())
     val status: StateFlow<Map<String, ServiceStatus>> = _status
+    private val _updatedAt = MutableStateFlow(0L)
+    /** When fresh data last arrived from your services. */
+    val updatedAt: StateFlow<Long> = _updatedAt
+    private fun touched() {
+        _updatedAt.value = System.currentTimeMillis()
+    }
     private val _loading = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = _loading
     private var refreshJob: Job? = null
@@ -131,6 +138,7 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             _calendar.value = cal.awaitAll().flatten().sortedBy { it.date }
             _queue.value = q.awaitAll().flatten()
             _loading.value = false
+            touched()
             saveWidgets()
         }
     }
@@ -171,6 +179,7 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshQueue() {
         viewModelScope.launch {
             _queue.value = arr().map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
+            touched()
         }
     }
 
@@ -198,6 +207,7 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
         val info = list.firstOrNull()?.let { runCatching { QbitClient(it).transfer() }.getOrNull() }
         _torrents.value = t.awaitAll().flatten()
         _transfer.value = info
+        touched()
     }
 
     /** Unraid's overview and Jellystat's stats (uses the first of each). */

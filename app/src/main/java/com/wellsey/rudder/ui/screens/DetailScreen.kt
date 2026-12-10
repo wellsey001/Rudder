@@ -1,5 +1,7 @@
 package com.wellsey.rudder.ui.screens
 
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.PlayCircle
 import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -77,6 +79,10 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
     var confirmDelete by remember { mutableStateOf(false) }
     var deleteFiles by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var searchChoice by remember { mutableStateOf(false) }
+    val services by vm.services.collectAsState()
+    val jellyfin = services.firstOrNull { it.type == com.wellsey.rudder.data.ServiceType.JELLYFIN }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val bg = LocalRudder.current.bg
     fun toast(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show()
 
@@ -146,12 +152,39 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
                             }
                         }
                         ActionPill(Icons.Rounded.Search, if (m.kind == Kind.TV) "Search missing" else "Search", false, Modifier.weight(1f)) {
-                            vm.act(m.serviceId, { err -> toast(err ?: "Search started") }, refresh = false) { it.search(m) }
+                            if (m.kind == Kind.TV) searchChoice = true
+                            else vm.act(m.serviceId, { err -> toast(err ?: "Search started") }, refresh = false) { it.search(m) }
                         }
                         if (m.kind == Kind.MOVIE) {
                             ActionPill(Icons.Rounded.ManageSearch, "Choose", false, Modifier.weight(1f)) {
                                 nav.open(Route.Releases(m.serviceId, "movieId=${m.id}", m.title, "Pick a release"))
                             }
+                        }
+                    }
+
+                    if (jellyfin != null && m.have > 0) {
+                        Row(
+                            Modifier.padding(top = 12.dp).fillMaxWidth().glass().press {
+                                scope.launch {
+                                    val raw = m.raw
+                                    val ids = mapOf(
+                                        "Tvdb" to raw.optString("tvdbId"), "Tmdb" to raw.optString("tmdbId"), "Imdb" to raw.optString("imdbId"),
+                                    )
+                                    val link = try {
+                                        com.wellsey.rudder.data.JellyfinClient(jellyfin).linkFor(m.title, m.year, m.kind == Kind.MOVIE, ids)
+                                    } catch (e: Exception) {
+                                        toast(com.wellsey.rudder.data.Http.friendly(e)); return@launch
+                                    }
+                                    if (link == null) toast("Jellyfin doesn't have this yet. It may need a library scan.")
+                                    else runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))) }
+                                        .onFailure { toast("No app to open Jellyfin links") }
+                                }
+                            }.padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.PlayCircle, null, tint = Palette.Accent)
+                            Text("Play in Jellyfin", color = Palette.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp).weight(1f))
+                            Icon(Icons.Rounded.ChevronRight, null, tint = Palette.Faint)
                         }
                     }
 
@@ -212,6 +245,39 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
                 }
             }
         }
+    }
+
+    if (searchChoice && m != null) {
+        AlertDialog(
+            onDismissRequest = { searchChoice = false },
+            title = { Text("Search for ${m.title}") },
+            text = {
+                Column {
+                    Text("Missing episodes Sonarr is watching for, or every episode that's aired but isn't downloaded, watched for or not.", color = Palette.Dim, fontSize = 14.sp)
+                }
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = {
+                        searchChoice = false
+                        vm.act(m.serviceId, { err -> toast(err ?: "Searching for monitored episodes") }, refresh = false) { it.search(m) }
+                    }) { Text("Monitored missing") }
+                    TextButton(onClick = {
+                        searchChoice = false
+                        vm.act(m.serviceId, { err -> if (err != null) toast(err) }, refresh = false) { c ->
+                            val ids = c.episodes(m.id).filter { !it.hasFile && it.aired && it.season > 0 }.map { it.id }
+                            if (ids.isEmpty()) {
+                                toast("Nothing's missing")
+                            } else {
+                                c.searchEpisodes(ids)
+                                toast("Searching for ${ids.size} ${if (ids.size == 1) "episode" else "episodes"}")
+                            }
+                        }
+                    }) { Text("Every missing episode") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { searchChoice = false }) { Text("Cancel") } }
+        )
     }
 
     if (confirmDelete) {

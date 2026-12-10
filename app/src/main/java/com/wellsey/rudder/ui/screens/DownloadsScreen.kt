@@ -1,5 +1,23 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.rememberEnumPref
+import com.wellsey.rudder.ui.components.rememberPref
+import com.wellsey.rudder.ui.components.confirmBuzz
+import com.wellsey.rudder.ui.components.Undo
+import com.wellsey.rudder.data.QbitClient
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -59,18 +77,19 @@ import kotlinx.coroutines.delay
 fun DownloadsScreen(vm: RudderViewModel) {
     val hasArr = vm.servicesFor(com.wellsey.rudder.data.Kind.TV).isNotEmpty() || vm.servicesFor(com.wellsey.rudder.data.Kind.MOVIE).isNotEmpty()
     val hasQbit = vm.qbit().isNotEmpty()
-    var showTorrents by rememberSaveable { mutableStateOf(!hasArr && hasQbit) }
+    var view by rememberPref("downloads.view", if (!hasArr && hasQbit) "torrents" else "queue")
+    val showTorrents = view == "torrents"
     val pick by DownloadsPick.torrents.collectAsState()
     androidx.compose.runtime.LaunchedEffect(pick) {
-        pick?.let { showTorrents = (it && hasQbit) || !hasArr }
+        pick?.let { view = if ((it && hasQbit) || !hasArr) "torrents" else "queue" }
         DownloadsPick.torrents.value = null
     }
     val header: @Composable () -> Unit = {
         ScreenTitle("Downloads")
         if (hasArr && hasQbit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
-                Pill("Sonarr & Radarr", !showTorrents) { showTorrents = false }
-                Pill("qBittorrent", showTorrents) { showTorrents = true }
+                Pill("Sonarr & Radarr", !showTorrents) { view = "queue" }
+                Pill("qBittorrent", showTorrents) { view = "torrents" }
             }
         }
     }
@@ -79,14 +98,21 @@ fun DownloadsScreen(vm: RudderViewModel) {
 
 private enum class TFilter(val label: String) { All("All"), Downloading("Downloading"), Seeding("Seeding"), Paused("Paused"), Done("Completed") }
 
+private val Torrent.key get() = serviceId + ":" + hash
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
     val ctx = LocalContext.current
-    val torrents by vm.torrents.collectAsState()
+    val view = LocalView.current
+    val all by vm.torrents.collectAsState()
+    val hidden by Undo.hidden.collectAsState()
+    val torrents = remember(all, hidden) { all.filter { it.key !in hidden } }
     val transfer by vm.transfer.collectAsState()
-    var filter by rememberSaveable { mutableStateOf(TFilter.All) }
-    var deleting by remember { mutableStateOf<Torrent?>(null) }
+    var filter by rememberEnumPref("downloads.filter", TFilter.All)
+    var deleting by remember { mutableStateOf<List<Torrent>>(emptyList()) }
     var deleteFiles by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
     fun toast(err: String?, ok: String) = Toast.makeText(ctx, err ?: ok, Toast.LENGTH_SHORT).show()
 
     LaunchedEffect(Unit) {
@@ -95,6 +121,8 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
             delay(3000)
         }
     }
+    // Drop selections that have gone away.
+    LaunchedEffect(torrents) { selected = selected.filter { k -> torrents.any { it.key == k } }.toSet() }
 
     val shown = remember(torrents, filter) {
         when (filter) {
@@ -103,6 +131,32 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
             TFilter.Seeding -> torrents.filter { it.group == "Seeding" }
             TFilter.Paused -> torrents.filter { it.group == "Paused" }
             TFilter.Done -> torrents.filter { it.progress >= 1f }
+        }
+    }
+    val finished = torrents.filter { it.progress >= 1f }
+    val selecting = selected.isNotEmpty()
+
+    /** Runs [block] once per qBittorrent with that server's hashes. */
+    fun each(list: List<Torrent>, ok: String, block: suspend (QbitClient, List<String>) -> Unit) {
+        list.groupBy { it.serviceId }.forEach { (sid, ts) -> vm.qbitAct(sid, { err -> toast(err, ok) }) { block(it, ts.map { t -> t.hash }) } }
+    }
+
+    fun removeLater(list: List<Torrent>, files: Boolean) {
+        if (list.isEmpty()) return
+        view.confirmBuzz()
+        val what = if (list.size == 1) "Removed ${list[0].name.take(40)}" else "Removed ${list.size} torrents"
+        Undo.later(what + if (files) " and their files" else "", list.map { it.key }.toSet(), done = { err -> if (err != null) toast(err, "") }) {
+            var err: String? = null
+            list.groupBy { it.serviceId }.forEach { (sid, ts) ->
+                val cfg = com.wellsey.rudder.data.ServiceStore.get(sid) ?: return@forEach
+                try {
+                    QbitClient(cfg).deleteMany(ts.map { it.hash }, files)
+                } catch (e: Exception) {
+                    err = com.wellsey.rudder.data.Http.friendly(e)
+                }
+            }
+            vm.reloadTorrents()
+            err
         }
     }
 
@@ -127,69 +181,171 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TFilter.entries.take(4).forEach { f -> Pill(f.label, filter == f) { filter = f } }
+            if (selecting) {
+                // Acting on a selection
+                Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().glass(fill = Palette.Accent.copy(alpha = 0.12f)).padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${selected.size} selected", color = Palette.Text, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(
+                            if (selected.size == shown.size) "None" else "All", color = Palette.Accent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                            modifier = Modifier.press { selected = if (selected.size == shown.size) emptySet() else shown.map { it.key }.toSet() }.padding(8.dp)
+                        )
+                        Text("Cancel", color = Palette.Dim, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.press { selected = emptySet() }.padding(8.dp))
+                    }
+                    val chosen = torrents.filter { it.key in selected }
+                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill("Pause", false) { each(chosen, "Paused") { c, h -> c.pauseMany(h) }; selected = emptySet() }
+                        Pill("Resume", false) { each(chosen, "Resumed") { c, h -> c.resumeMany(h) }; selected = emptySet() }
+                        Pill("Remove", false) { deleteFiles = false; deleting = chosen }
+                    }
+                }
+            } else {
+                LazyRow(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(TFilter.entries) { f -> Pill(f.label, filter == f) { filter = f } }
+                }
+                if (torrents.isNotEmpty()) {
+                    LazyRow(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { SmallAction(Icons.Rounded.Pause, "Pause all") { each(torrents, "Paused everything") { c, _ -> c.pauseMany(listOf("all")) } } }
+                        item { SmallAction(Icons.Rounded.PlayArrow, "Resume all") { each(torrents, "Resumed everything") { c, _ -> c.resumeMany(listOf("all")) } } }
+                        if (finished.isNotEmpty()) item {
+                            SmallAction(Icons.Rounded.DoneAll, "Clear finished (${finished.size})") { deleteFiles = false; deleting = finished }
+                        }
+                    }
+                    Text("Long-press to select several. Swipe right to pause or resume, left to remove.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+                }
             }
             if (shown.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.QBITTORRENT, "All quiet", "Nothing in this list right now.")
         }
-        items(shown, key = { it.serviceId + it.hash }) { t ->
-            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).glass().padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 12.dp)) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f).padding(top = 4.dp)) {
-                        Text(t.name, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            listOfNotNull(t.group, t.category.ifBlank { null }, Fmt.bytes(t.size)).joinToString(" · "),
-                            color = if (t.group == "Error") Palette.Red else Palette.Dim, fontSize = 12.sp
+        items(shown, key = { it.key }) { t ->
+            val on = t.key in selected
+            Swipeable(
+                onRight = { vm.qbitAct(t.serviceId, { err -> toast(err, if (t.paused) "Resumed" else "Paused") }) { if (t.paused) it.resume(t.hash) else it.pause(t.hash) } },
+                onLeft = { removeLater(listOf(t), false) },
+                rightIcon = if (t.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                enabled = !selecting,
+                modifier = Modifier.padding(bottom = 10.dp),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .glass(fill = if (on) Palette.Accent.copy(alpha = 0.18f) else com.wellsey.rudder.ui.theme.LocalRudder.current.card)
+                        .combinedClickable(
+                            onClick = { if (selecting) selected = if (on) selected - t.key else selected + t.key },
+                            onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); selected = if (on) selected - t.key else selected + t.key },
                         )
-                    }
-                    IconButton(onClick = {
-                        vm.qbitAct(t.serviceId, { err -> toast(err, if (t.paused) "Resumed" else "Paused") }) {
-                            if (t.paused) it.resume(t.hash) else it.pause(t.hash)
+                        .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        if (selecting) Checkbox(checked = on, onCheckedChange = { selected = if (on) selected - t.key else selected + t.key }, modifier = Modifier.size(36.dp))
+                        Column(Modifier.weight(1f).padding(top = 4.dp)) {
+                            Text(t.name, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull(t.group, t.category.ifBlank { null }, Fmt.bytes(t.size)).joinToString(" · "),
+                                color = if (t.group == "Error") Palette.Red else Palette.Dim, fontSize = 12.sp
+                            )
                         }
-                    }) {
-                        Icon(if (t.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (t.paused) "Resume" else "Pause", tint = Palette.Text)
-                    }
-                    IconButton(onClick = { deleting = t }) { Icon(Icons.Rounded.Delete, "Delete", tint = Palette.Faint) }
-                }
-                Column(Modifier.padding(end = 10.dp)) {
-                    Progress(t.progress, Modifier.padding(top = 6.dp), if (t.progress >= 1f) Palette.Green else Palette.Accent)
-                    Row(Modifier.padding(top = 6.dp)) {
-                        Text("${(t.progress * 100).toInt()}%", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        val speeds = buildList {
-                            if (t.dlSpeed > 0) add("↓ ${Fmt.speed(t.dlSpeed)}")
-                            if (t.upSpeed > 0) add("↑ ${Fmt.speed(t.upSpeed)}")
-                            if (t.progress < 1f && t.dlSpeed > 0) add(Fmt.eta(t.eta))
-                            if (t.progress >= 1f) add("ratio %.2f".format(t.ratio))
+                        if (!selecting) {
+                            IconButton(onClick = {
+                                vm.qbitAct(t.serviceId, { err -> toast(err, if (t.paused) "Resumed" else "Paused") }) {
+                                    if (t.paused) it.resume(t.hash) else it.pause(t.hash)
+                                }
+                            }) {
+                                Icon(if (t.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (t.paused) "Resume" else "Pause", tint = Palette.Text)
+                            }
+                            IconButton(onClick = { deleteFiles = false; deleting = listOf(t) }) { Icon(Icons.Rounded.Delete, "Delete", tint = Palette.Faint) }
                         }
-                        Text(speeds.joinToString("  "), color = Palette.Faint, fontSize = 12.sp)
+                    }
+                    Column(Modifier.padding(end = 10.dp)) {
+                        Progress(t.progress, Modifier.padding(top = 6.dp), if (t.progress >= 1f) Palette.Green else Palette.Accent)
+                        Row(Modifier.padding(top = 6.dp)) {
+                            Text("${(t.progress * 100).toInt()}%", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            val speeds = buildList {
+                                if (t.dlSpeed > 0) add("↓ ${Fmt.speed(t.dlSpeed)}")
+                                if (t.upSpeed > 0) add("↑ ${Fmt.speed(t.upSpeed)}")
+                                if (t.progress < 1f && t.dlSpeed > 0) add(Fmt.eta(t.eta))
+                                if (t.progress >= 1f) add("ratio %.2f".format(t.ratio))
+                            }
+                            Text(speeds.joinToString("  "), color = Palette.Faint, fontSize = 12.sp)
+                        }
                     }
                 }
             }
         }
     }
 
-    deleting?.let { t ->
+    if (deleting.isNotEmpty()) {
+        val list = deleting
         AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("Delete this torrent?") },
+            onDismissRequest = { deleting = emptyList() },
+            title = { Text(if (list.size == 1) "Remove this torrent?" else "Remove ${list.size} torrents?") },
             text = {
                 Column {
-                    Text(t.name, color = Palette.Dim, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    if (list.size == 1) Text(list[0].name, color = Palette.Dim, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    else Text("${Fmt.bytes(list.sumOf { it.size })} in total. You'll have a few seconds to undo.", color = Palette.Dim, fontSize = 14.sp)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.press { deleteFiles = !deleteFiles }) {
                         Checkbox(checked = deleteFiles, onCheckedChange = { deleteFiles = it })
                         Text("Also delete the downloaded files")
                     }
+                    if (!deleteFiles) Text("Files stay on your server; Sonarr and Radarr keep their copies either way.", color = Palette.Faint, fontSize = 12.sp)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    deleting = null
-                    vm.qbitAct(t.serviceId, { err -> toast(err, "Deleted") }) { it.delete(t.hash, deleteFiles) }
-                }) { Text("Delete", color = Palette.Red) }
+                    deleting = emptyList()
+                    selected = emptySet()
+                    removeLater(list, deleteFiles)
+                }) { Text("Remove", color = Palette.Red) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { deleting = emptyList() }) { Text("Cancel") } }
         )
     }
+}
+
+@Composable
+internal fun SmallAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.press(onClick = onClick).glass(RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, tint = Palette.Text, modifier = Modifier.size(18.dp))
+        Text(label, color = Palette.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/** A card you can swipe: right for [onRight] (it springs back), left for [onLeft] (usually remove, with Undo). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun Swipeable(
+    onRight: (() -> Unit)?,
+    onLeft: () -> Unit,
+    rightIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    leftIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.Delete,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        when (v) {
+            SwipeToDismissBoxValue.StartToEnd -> onRight?.invoke()
+            SwipeToDismissBoxValue.EndToStart -> onLeft()
+            else -> {}
+        }
+        false // always spring back; removed items leave the list through Undo
+    }, positionalThreshold = { it * 0.35f })
+    SwipeToDismissBox(
+        state, modifier = modifier,
+        enableDismissFromStartToEnd = enabled && onRight != null,
+        enableDismissFromEndToStart = enabled,
+        backgroundContent = {
+            val dir = state.dismissDirection
+            val right = dir == SwipeToDismissBoxValue.StartToEnd
+            if (dir != SwipeToDismissBoxValue.Settled) Box(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp))
+                    .background(if (right) Palette.Accent.copy(alpha = 0.35f) else Palette.Red.copy(alpha = 0.45f))
+                    .padding(horizontal = 24.dp),
+                contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd
+            ) { Icon(if (right) rightIcon else leftIcon, null, tint = Color.White) }
+        }
+    ) { content() }
 }
 
 @Suppress("unused")

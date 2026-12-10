@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.material.icons.rounded.Block
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,7 +51,33 @@ import kotlinx.coroutines.delay
 @Composable
 fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
     val ctx = LocalContext.current
-    val queue by vm.queue.collectAsState()
+    val allQueue by vm.queue.collectAsState()
+    val hidden by com.wellsey.rudder.ui.components.Undo.hidden.collectAsState()
+    val queue = remember(allQueue, hidden) { allQueue.filter { "q:" + it.serviceId + it.id !in hidden } }
+    val view = androidx.compose.ui.platform.LocalView.current
+    var fixAll by remember { mutableStateOf(false) }
+
+    /** Removes items after a few seconds (Undo in between). With [block], they're blocklisted so Sonarr/Radarr search again. */
+    fun removeLater(items: List<QueueItem>, block: Boolean) {
+        if (items.isEmpty()) return
+        with(com.wellsey.rudder.ui.components.Undo) {
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+            val msg = (if (items.size == 1) items[0].title.take(40) else "${items.size} downloads") +
+                if (block) " blocked · searching for another" else " removed"
+            later(msg, items.map { "q:" + it.serviceId + it.id }.toSet(), done = { err -> if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show() }) {
+                var err: String? = null
+                items.forEach { q ->
+                    try {
+                        vm.client(q.serviceId)?.removeFromQueue(q.id, block)
+                    } catch (e: Exception) {
+                        err = com.wellsey.rudder.data.Http.friendly(e)
+                    }
+                }
+                vm.refreshQueue()
+                err
+            }
+        }
+    }
     var removing by remember { mutableStateOf<QueueItem?>(null) }
     var blocklist by remember { mutableStateOf(true) }
     var fixing by remember { mutableStateOf<QueueItem?>(null) }
@@ -69,10 +96,23 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
     ) {
         item {
             header()
+            val stuck = queue.filter { it.stuck || it.problem != null }
+            if (stuck.size > 1) {
+                Row(Modifier.padding(bottom = 10.dp)) {
+                    SmallAction(Icons.Rounded.Warning, "Fix ${stuck.size} stuck: block and find another") { fixAll = true }
+                }
+            }
+            if (queue.isNotEmpty()) Text("Swipe left to remove, right to block that release and search again.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
             if (queue.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.QBITTORRENT, "Nothing downloading", "When Sonarr or Radarr grab something, you'll see its progress here.")
         }
         items(queue, key = { it.serviceId + it.id }) { q ->
-            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).glass().padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
+            Swipeable(
+                onRight = { removeLater(listOf(q), true) },
+                onLeft = { removeLater(listOf(q), false) },
+                rightIcon = Icons.Rounded.Block,
+                modifier = Modifier.padding(bottom = 10.dp),
+            ) {
+            Column(Modifier.fillMaxWidth().glass().padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(q.title, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -105,7 +145,19 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
                     }
                 }
             }
+            }
         }
+    }
+
+    if (fixAll) {
+        val stuck = queue.filter { it.stuck || it.problem != null }
+        AlertDialog(
+            onDismissRequest = { fixAll = false },
+            title = { Text("Fix ${stuck.size} stuck downloads?") },
+            text = { Text("Each is removed and blocklisted, so Sonarr and Radarr look for a different release. You'll have a few seconds to undo.", color = Palette.Dim, fontSize = 14.sp) },
+            confirmButton = { TextButton(onClick = { fixAll = false; removeLater(stuck, true) }) { Text("Fix them") } },
+            dismissButton = { TextButton(onClick = { fixAll = false }) { Text("Cancel") } }
+        )
     }
 
     fixing?.let { q -> FixImportDialog(vm, q) { fixing = null } }

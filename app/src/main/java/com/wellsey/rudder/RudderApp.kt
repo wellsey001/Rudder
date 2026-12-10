@@ -14,6 +14,8 @@ class RudderApp : Application() {
         super.onCreate()
         ServiceStore.init(this)
         com.wellsey.rudder.notify.Inbox.init(this)
+        com.wellsey.rudder.ui.components.ViewPrefs.init(this)
+        com.wellsey.rudder.ui.components.Buzz.init(this)
         Looks.init(this)
         com.wellsey.rudder.ui.screens.TabPrefs.init(this)
         com.wellsey.rudder.ui.screens.HomeCards.init(this)

@@ -131,6 +131,8 @@ fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Mo
     Column(modifier.padding(top = 8.dp, bottom = 12.dp)) {
         Text(title, color = Palette.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
         if (subtitle != null) Text(subtitle, color = Palette.Dim, fontSize = 15.sp)
+        // On a tab: when it last updated, and any of its services that can't be reached.
+        LocalTabInfo.current?.let { TabInfoLines(it) }
     }
 }
 

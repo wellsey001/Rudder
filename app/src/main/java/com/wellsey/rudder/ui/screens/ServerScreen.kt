@@ -83,7 +83,9 @@ fun ServerScreen(vm: RudderViewModel) {
     val services by vm.services.collectAsState()
     val hasUnraid = services.any { it.type == ServiceType.UNRAID }
     val hasJelly = services.any { it.type == ServiceType.JELLYSTAT }
-    var showJelly by rememberSaveable { mutableStateOf(!hasUnraid && hasJelly) }
+    var serverView by com.wellsey.rudder.ui.components.rememberPref("server.view", if (!hasUnraid && hasJelly) "jellystat" else "unraid")
+    var showJelly by remember { mutableStateOf(serverView == "jellystat") }
+    LaunchedEffect(showJelly) { serverView = if (showJelly) "jellystat" else "unraid" }
     val unraid by vm.unraid.collectAsState()
     val unraidError by vm.unraidError.collectAsState()
     val jelly by vm.jelly.collectAsState()

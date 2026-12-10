@@ -227,7 +227,7 @@ fun SeerrItemScreen(vm: RudderViewModel, serviceId: String, media: SeerrMedia, n
                             color = Palette.OnAccent, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.press(enabled = ready) {
                                     busy = true
-                                    vm.seerrAct(serviceId, { err ->
+                                    vm.seerrAct(serviceId, { err -> if (err == null) com.wellsey.rudder.ui.components.Buzz.ok();
                                         busy = false
                                         if (err == null) m = m.copy(status = 3)
                                         Toast.makeText(ctx, err ?: "Requested ${m.title}", Toast.LENGTH_SHORT).show()
