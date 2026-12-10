@@ -246,7 +246,7 @@ class PlexClient(s: ServiceConfig) : BaseClient(s) {
                 o.optJSONObject("Player")?.s("state") == "paused", o.has("TranscodeSession"),
             )
         }
-        fun items(path: String) = runCatching { meta(get(path)).optJSONArray("Metadata").objs() }.getOrDefault(emptyList()).map { o ->
+        suspend fun items(path: String) = runCatching { meta(get(path)).optJSONArray("Metadata").objs() }.getOrDefault(emptyList()).map { o ->
             val (t, d) = label(o)
             PlexItem(t, d, img(b, o.s("grandparentThumb").ifBlank { o.s("parentThumb").ifBlank { o.s("thumb") } }))
         }
