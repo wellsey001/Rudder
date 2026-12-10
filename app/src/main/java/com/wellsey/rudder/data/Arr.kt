@@ -365,6 +365,20 @@ class ArrClient(private val s: ServiceConfig) {
         call("PUT", "/api/v3/episode/monitor", JSONObject().put("episodeIds", JSONArray(ids)).put("monitored", on).toString())
     }
 
+    /** Lets Sonarr/Radarr/Lidarr pick and download the best release themselves, in the background. */
+    suspend fun autoSearch(query: String) {
+        val q = query.split('&').associate { it.substringBefore('=') to (it.substringAfter('=').toIntOrNull() ?: 0) }
+        val cmd = when {
+            q.containsKey("episodeId") -> JSONObject().put("name", "EpisodeSearch").put("episodeIds", JSONArray().put(q["episodeId"]))
+            q.containsKey("seasonNumber") -> JSONObject().put("name", "SeasonSearch").put("seriesId", q["seriesId"]).put("seasonNumber", q["seasonNumber"])
+            q.containsKey("seriesId") -> JSONObject().put("name", "SeriesSearch").put("seriesId", q["seriesId"])
+            q.containsKey("movieId") -> JSONObject().put("name", "MoviesSearch").put("movieIds", JSONArray().put(q["movieId"]))
+            q.containsKey("albumId") -> JSONObject().put("name", "AlbumSearch").put("albumIds", JSONArray().put(q["albumId"]))
+            else -> throw HttpError(400, "Don't know what to search for")
+        }
+        call("POST", "$api/command", cmd.toString())
+    }
+
     suspend fun searchEpisodes(ids: List<Int>) {
         call("POST", "/api/v3/command", JSONObject().put("name", "EpisodeSearch").put("episodeIds", JSONArray(ids)).toString())
     }
@@ -392,7 +406,8 @@ class ArrClient(private val s: ServiceConfig) {
 
     /** Asks every indexer for releases. [query] is e.g. "episodeId=5", "seriesId=1&seasonNumber=2" or "movieId=9". Can take a minute. */
     suspend fun releases(query: String): List<Release> {
-        val a = JSONArray(call("GET", "$api/release?$query", timeoutMs = 150_000))
+        // Sonarr/Radarr ask every indexer and only answer when the slowest one has: allow 5 minutes.
+        val a = JSONArray(call("GET", "$api/release?$query", timeoutMs = 300_000))
         return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
             val rej = o.optJSONArray("rejections")
             Release(

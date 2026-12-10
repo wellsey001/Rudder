@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.runtime.collectAsState
 import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -61,24 +62,39 @@ fun List<Release>.sortedFor(sort: ReleaseSort): List<Release> = when (sort) {
 @Composable
 fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
     val ctx = LocalContext.current
-    var releases by remember { mutableStateOf<List<Release>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val searches by vm.releaseSearches.collectAsState()
+    val state = searches["${r.serviceId}|${r.query}"]
+    val releases = (state as? RudderViewModel.ReleaseSearch.Found)?.list
+    val failed = state as? RudderViewModel.ReleaseSearch.Failed
+    val error = failed?.error
+    val app = com.wellsey.rudder.data.ServiceStore.get(r.serviceId)?.type?.label ?: "Sonarr"
+    val services by vm.services.collectAsState()
+    val prowlarr = services.firstOrNull { it.type == com.wellsey.rudder.data.ServiceType.PROWLARR }
+    // How long it's been searching, and (from Prowlarr) which indexers are slowing it down.
+    var elapsed by remember { mutableStateOf(0) }
+    var slow by remember { mutableStateOf<List<Pair<String, Double>>>(emptyList()) }
+    LaunchedEffect(state) {
+        val running = state as? RudderViewModel.ReleaseSearch.Running ?: return@LaunchedEffect
+        while (true) {
+            elapsed = ((System.currentTimeMillis() - running.started) / 1000).toInt()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    LaunchedEffect(prowlarr?.id) {
+        prowlarr?.let { p -> slow = runCatching { com.wellsey.rudder.data.ProwlarrClient(p).slowest().filter { it.second >= 5 }.take(3) }.getOrDefault(emptyList()) }
+    }
+    fun letAppPick() {
+        vm.cancelReleases(r.serviceId, r.query)
+        vm.act(r.serviceId, { err -> Toast.makeText(ctx, err ?: "$app will pick the best one and download it", Toast.LENGTH_SHORT).show() }, refresh = false) { it.autoSearch(r.query) }
+        nav.back()
+    }
     var sort by com.wellsey.rudder.ui.components.rememberEnumPref("releases.sort", ReleaseSort.Best)
     var showRejected by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Release?>(null) }
     var grabbed by remember { mutableStateOf(setOf<String>()) }
 
-    LaunchedEffect(r) {
-        val c = vm.client(r.serviceId) ?: run {
-            error = "That service no longer exists"
-            return@LaunchedEffect
-        }
-        try {
-            releases = c.releases(r.query)
-        } catch (e: Exception) {
-            error = Http.friendly(e)
-        }
-    }
+    // Starts the search, or picks up one still running (or finished in the last 20 minutes).
+    LaunchedEffect(r) { vm.searchReleases(r.serviceId, r.query) }
 
     val all = releases.orEmpty()
     val rejectedCount = all.count { it.rejected }
@@ -94,8 +110,31 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
                 ScreenTitle(r.title, r.subtitle)
                 if (releases == null && error == null) {
                     com.wellsey.rudder.ui.components.HighSeasLoading()
+                    Text(
+                        if (elapsed < 20) "$app is asking each of your indexers. This usually takes under a minute."
+                        else "Still searching · ${elapsed / 60}:${"%02d".format(elapsed % 60)}. $app waits for your slowest indexer before showing anything.",
+                        color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)
+                    )
+                    if (elapsed >= 20 && slow.isNotEmpty()) Text(
+                        "Slowest lately: " + slow.joinToString(", ") { "${it.first} (${it.second.toInt()}s)" } + ". Turning these off or lowering their timeout in Prowlarr speeds this up.",
+                        color = Palette.Faint, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)
+                    )
+                    Text("You can leave this page; the search carries on and the results will be here when you come back.", color = Palette.Faint, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    Row(Modifier.padding(top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill("Let $app pick for me", false) { letAppPick() }
+                        Pill("Stop", false) { vm.cancelReleases(r.serviceId, r.query); nav.back() }
+                    }
                 }
-                error?.let { Hint(it) }
+                error?.let { e ->
+                    Hint(
+                        if (failed?.timedOut == true) "The search took too long and was cut off. Away from home, some connections (like Cloudflare) give up after about 100 seconds; at home it can wait up to 5 minutes. Slow indexers in Prowlarr are the usual cause."
+                        else e
+                    )
+                    Row(Modifier.padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill("Try again", true) { vm.searchReleases(r.serviceId, r.query, again = true) }
+                        Pill("Let $app pick for me", false) { letAppPick() }
+                    }
+                }
                 if (releases != null) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                         items(ReleaseSort.entries) { s -> Pill(s.label, sort == s) { sort = s } }
@@ -111,6 +150,10 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
                         )
                     } else Box(Modifier.padding(bottom = 10.dp))
                     if (all.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.PROWLARR, "Nothing on the horizon", "Your indexers may not have this yet. Try again later.")
+                    Text(
+                        "Search again", color = Palette.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.press { vm.searchReleases(r.serviceId, r.query, again = true) }.padding(vertical = 6.dp)
+                    )
                 }
             }
             items(shown, key = { it.guid + it.indexerId }) { rel ->

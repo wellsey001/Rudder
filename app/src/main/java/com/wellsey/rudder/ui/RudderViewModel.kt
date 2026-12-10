@@ -417,6 +417,48 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
         run(done, { reloadTorrents() }) { block(c) }
     }
 
+    // ---- Choose release: searches keep running if you leave the page, and results are kept for 20 minutes ----
+    sealed interface ReleaseSearch {
+        data class Running(val started: Long) : ReleaseSearch
+        data class Found(val list: List<com.wellsey.rudder.data.Release>, val at: Long) : ReleaseSearch
+        data class Failed(val error: String, val timedOut: Boolean) : ReleaseSearch
+    }
+
+    private val _releaseSearches = MutableStateFlow<Map<String, ReleaseSearch>>(emptyMap())
+    val releaseSearches: StateFlow<Map<String, ReleaseSearch>> = _releaseSearches
+    private val releaseJobs = HashMap<String, kotlinx.coroutines.Job>()
+
+    fun searchReleases(serviceId: String, query: String, again: Boolean = false) {
+        val key = "$serviceId|$query"
+        val now = System.currentTimeMillis()
+        when (val cur = _releaseSearches.value[key]) {
+            is ReleaseSearch.Running -> if (!again) return
+            is ReleaseSearch.Found -> if (!again && now - cur.at < 20 * 60_000) return
+            else -> {}
+        }
+        releaseJobs[key]?.cancel()
+        _releaseSearches.value = _releaseSearches.value + (key to ReleaseSearch.Running(now))
+        releaseJobs[key] = viewModelScope.launch {
+            val c = client(serviceId)
+            val result = if (c == null) ReleaseSearch.Failed("That service no longer exists", false) else try {
+                ReleaseSearch.Found(c.releases(query), System.currentTimeMillis())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val timedOut = e is java.net.SocketTimeoutException || (e is com.wellsey.rudder.data.HttpError && e.code in setOf(502, 504, 522, 524))
+                ReleaseSearch.Failed(Http.friendly(e), timedOut)
+            }
+            _releaseSearches.value = _releaseSearches.value + (key to result)
+            if (result is ReleaseSearch.Found) com.wellsey.rudder.ui.components.Buzz.ok()
+        }
+    }
+
+    fun cancelReleases(serviceId: String, query: String) {
+        val key = "$serviceId|$query"
+        releaseJobs.remove(key)?.cancel()
+        _releaseSearches.value = _releaseSearches.value - key
+    }
+
     // ---- Usenet (SABnzbd, NZBGet) ----
     private val _usenet = MutableStateFlow<List<com.wellsey.rudder.data.UsenetState>>(emptyList())
     val usenet: StateFlow<List<com.wellsey.rudder.data.UsenetState>> = _usenet

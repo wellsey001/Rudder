@@ -44,6 +44,15 @@ class ProwlarrClient(private val s: ServiceConfig) {
 
     suspend fun version(): String = JSONObject(call("GET", "/api/v1/system/status")).optString("version")
 
+    /** Indexers by how long they take to answer, slowest first: (name, average seconds). */
+    suspend fun slowest(): List<Pair<String, Double>> {
+        val o = JSONObject(call("GET", "/api/v1/indexerstats"))
+        val a = o.optJSONArray("indexers") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .map { it.optString("indexerName") to it.optDouble("averageResponseTime") / 1000.0 }
+            .filter { it.second > 0 }.sortedByDescending { it.second }
+    }
+
     suspend fun indexers(): List<Indexer> = coroutineScope {
         val status = async {
             runCatching {
