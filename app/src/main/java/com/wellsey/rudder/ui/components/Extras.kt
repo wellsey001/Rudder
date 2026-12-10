@@ -156,7 +156,7 @@ internal fun TabInfoLines(info: TabInfo) {
 // ---------- Undo ----------
 
 /** Something about to happen, with a few seconds to take it back. [keys] hide the item from lists meanwhile. */
-data class Pending(val id: Long, val message: String, val keys: Set<String>, val commit: suspend () -> String?)
+data class Pending(val id: Long, val message: String, val keys: Set<String>, val done: (String?) -> Unit, val commit: suspend () -> String?)
 
 object Undo {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -166,15 +166,13 @@ object Undo {
     /** Keys of things waiting to be removed: lists leave them out. */
     val hidden: StateFlow<Set<String>> = _hidden
     private var job: Job? = null
-    private var onDone: (String?) -> Unit = {}
 
     /** Shows [message] with Undo; after a few seconds runs [commit] (which returns an error, or null). */
     fun later(message: String, keys: Set<String>, done: (String?) -> Unit = {}, commit: suspend () -> String?) {
         flush()
-        val p = Pending(System.nanoTime(), message, keys, commit)
+        val p = Pending(System.nanoTime(), message, keys, done, commit)
         _current.value = p
         _hidden.value = _hidden.value + keys
-        onDone = done
         job = scope.launch {
             delay(5000)
             run(p)
@@ -197,12 +195,11 @@ object Undo {
 
     private suspend fun run(p: Pending) {
         if (_current.value?.id == p.id) _current.value = null
-        val done = onDone
         val err = runCatching { p.commit() }.getOrElse { it.message ?: "Something went wrong" }
         // Leave it hidden briefly so it doesn't flash back before the list refreshes.
         delay(if (err == null) 4000 else 0)
         _hidden.value = _hidden.value - p.keys
-        done(err)
+        p.done(err)
     }
 }
 
