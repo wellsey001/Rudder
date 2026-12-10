@@ -137,7 +137,7 @@ private class Lines(
         Tab.Discover -> Line("Find something new to request", Level.Good)
         Tab.Watch -> Line(watchingLine() + " · TV remote", Level.Good)
         Tab.Indexers -> if ((failing ?: 0) > 0) Line("$failing ${if (failing == 1) "indexer has" else "indexers have"} a problem", Level.Warn) else Line("Indexer health and search", Level.Good)
-        Tab.Server -> Line("Your server, stats and monitoring", Level.Good)
+        Tab.Server, Tab.ServerHub -> Line("Your server, stats and monitoring", Level.Good)
         Tab.Shows -> Line("$shows shows", Level.Good)
         Tab.Films -> Line("$films films", Level.Good)
         Tab.Requests -> Line(if (pending > 0) "$pending waiting" else "All sorted", if (pending > 0) Level.Warn else Level.Good)

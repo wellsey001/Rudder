@@ -427,6 +427,9 @@ class ArrClient(private val s: ServiceConfig) {
         return (0 until a.length()).map { parse(a.getJSONObject(it)) }
     }
 
+    /** Rebuilds a Media from its saved raw JSON (for the start-up cache). */
+    fun fromRaw(o: JSONObject): Media = parse(o)
+
     private fun parse(o: JSONObject): Media {
         val stats = o.optJSONObject("statistics")
         val seasons = o.optJSONArray("seasons")?.let { arr ->

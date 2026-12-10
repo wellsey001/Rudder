@@ -1,0 +1,70 @@
+package com.wellsey.rudder.ui.screens
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wellsey.rudder.data.ServiceType
+import com.wellsey.rudder.ui.RudderViewModel
+import com.wellsey.rudder.ui.components.Palette
+import com.wellsey.rudder.ui.components.ScreenTitle
+import com.wellsey.rudder.ui.components.SectionHeader
+
+/** Server's overview: a card for each tool that looks after your server. Each opens its page. */
+@Composable
+fun ServerHub(vm: RudderViewModel, nav: Nav) {
+    val services by vm.services.collectAsState()
+    val status by vm.status.collectAsState()
+    LaunchedEffect(Unit) { vm.refreshSummaries() }
+    val groups = listOf(
+        "Your server" to listOf(ServiceType.UNRAID, ServiceType.PORTAINER, ServiceType.UPTIME_KUMA, ServiceType.TDARR),
+        "Watch stats" to listOf(ServiceType.JELLYSTAT, ServiceType.TAUTULLI),
+        "Finding things" to listOf(ServiceType.PROWLARR, ServiceType.JACKETT, ServiceType.NZBHYDRA, ServiceType.BAZARR),
+    ).map { (title, types) -> title to services.filter { it.type in types }.sortedBy { types.indexOf(it.type) } }.filter { it.second.isNotEmpty() }
+    val down = services.filter { s -> groups.any { g -> s in g.second } && status[s.id]?.online == false }
+
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(top = 8.dp, bottom = BottomBarSpace)) {
+        item {
+            androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp)) {
+                ScreenTitle(
+                    "Server",
+                    when {
+                        groups.isEmpty() -> null
+                        down.isEmpty() -> "Everything's running"
+                        down.size == 1 -> "${down[0].name} can't be reached"
+                        else -> "${down.size} services can't be reached"
+                    }
+                )
+            }
+            if (groups.isEmpty()) {
+                androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp)) {
+                    MascotEmpty(
+                        ServiceType.UNRAID, "Nothing here yet",
+                        "Add Unraid, Uptime Kuma, Portainer, Tdarr, Jellystat, Tautulli, Prowlarr, Jackett, NZBHydra2 or Bazarr in Settings to look after your server from here."
+                    )
+                }
+            }
+        }
+        groups.forEach { (title, list) ->
+            item {
+                androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp)) { SectionHeader(title) }
+                androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp)) { ServiceCardsGrid(vm, nav, list) }
+            }
+        }
+        item {
+            Spacer(Modifier.height(12.dp))
+            Text("Tap a card to open it. Back returns here.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
+        }
+    }
+}

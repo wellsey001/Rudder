@@ -1,5 +1,8 @@
 package com.wellsey.rudder.ui.components
 
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import android.content.Context
 import android.content.SharedPreferences
 import android.view.HapticFeedbackConstants
@@ -143,6 +146,9 @@ data class TabInfo(val updatedAt: Long, val offline: List<OfflineService>, val r
 val LocalTabInfo = compositionLocalOf<TabInfo?> { null }
 
 @Composable
+fun TabInfoLinesPublic(info: TabInfo) = TabInfoLines(info)
+
+@Composable
 internal fun TabInfoLines(info: TabInfo) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -235,6 +241,51 @@ fun UndoBar(modifier: Modifier = Modifier) {
         ) {
             Text(shown.message, color = Palette.Text, fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 2)
             Text("Undo", color = Palette.Accent, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, modifier = Modifier.press { Buzz.tick(); Undo.undo() }.padding(12.dp))
+        }
+    }
+}
+
+
+// ---------- Switching pages inside a tab ----------
+
+/**
+ * The pages of the tab you're in (Library: Shows, Films, Music, Books) or, on a page inside
+ * Server, a way back to Server's overview. Shown under each page's title.
+ */
+data class SectionSwitchInfo(val pages: List<Pair<String, Boolean>>, val onPick: (Int) -> Unit, val back: (() -> Unit)? = null, val backLabel: String = "")
+
+val LocalSectionSwitch = compositionLocalOf<SectionSwitchInfo?> { null }
+
+@Composable
+fun SectionBack() {
+    val info = LocalSectionSwitch.current ?: return
+    val back = info.back ?: return
+    Row(
+        Modifier.press { back() }.padding(top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.ChevronLeft, null, tint = Palette.Accent, modifier = Modifier.size(22.dp))
+        Text(info.backLabel, color = Palette.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun SectionSwitchRow() {
+    val info = LocalSectionSwitch.current ?: return
+    if (info.back != null || info.pages.size < 2) return
+    androidx.compose.foundation.lazy.LazyRow(
+        Modifier.padding(top = 12.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+    ) {
+        items(info.pages.size) { i ->
+            val (label, on) = info.pages[i]
+            Text(
+                label,
+                color = if (on) Palette.OnAccent else Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.press { if (!on) { Buzz.tick(); info.onPick(i) } }
+                    .clip(RoundedCornerShape(50)).background(if (on) Palette.Accent else Palette.Wash.copy(alpha = 0.08f))
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
+            )
         }
     }
 }

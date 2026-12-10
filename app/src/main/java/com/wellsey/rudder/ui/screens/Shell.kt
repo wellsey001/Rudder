@@ -1,5 +1,8 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.MusicNote
@@ -75,6 +78,7 @@ import kotlinx.coroutines.launch
 
 enum class Tab(val label: String, val icon: ImageVector, val needs: Set<ServiceType> = emptySet()) {
     Home("Home", Icons.Rounded.Home),
+    ServerHub("Server", Icons.Rounded.Dns),
     Shows("TV Shows", Icons.Rounded.Tv, setOf(ServiceType.SONARR)),
     Films("Films", Icons.Rounded.Movie, setOf(ServiceType.RADARR)),
     Requests("Requests", Icons.Rounded.Inbox, setOf(ServiceType.SEERR)),
@@ -90,7 +94,36 @@ enum class Tab(val label: String, val icon: ImageVector, val needs: Set<ServiceT
     Books("Audiobooks", Icons.Rounded.Headphones, setOf(ServiceType.AUDIOBOOKSHELF)),
 }
 
-/** Which tabs sit in the bar, in what order. Home is always first and More always last. */
+/** The five tabs in the bar. Each holds one or more pages (the [Tab]s): Library holds Shows, Films, Music and Books. */
+enum class Section(val label: String, val icon: ImageVector) {
+    Home("Home", Icons.Rounded.Home),
+    Library("Library", Icons.Rounded.VideoLibrary),
+    Activity("Activity", Icons.Rounded.Download),
+    Requests("Requests", Icons.Rounded.Inbox),
+    Server("Server", Icons.Rounded.Dns),
+}
+
+fun sectionOf(t: Tab): Section = when (t) {
+    Tab.Home, Tab.More -> Section.Home
+    Tab.Shows, Tab.Films, Tab.Music, Tab.Books -> Section.Library
+    Tab.Downloads, Tab.Watch, Tab.Calendar -> Section.Activity
+    Tab.Requests, Tab.Discover -> Section.Requests
+    Tab.ServerHub, Tab.Server, Tab.Indexers, Tab.Subtitles -> Section.Server
+}
+
+/** The pages a tab switches between at the top, with their short names; only those you have services for. */
+fun pagesOf(sec: Section, types: Set<ServiceType>): List<Pair<Tab, String>> {
+    fun has(t: Tab) = t.needs.isEmpty() || t.needs.any { it in types }
+    return when (sec) {
+        Section.Home -> listOf(Tab.Home to "Home")
+        Section.Library -> listOf(Tab.Shows to "Shows", Tab.Films to "Films", Tab.Music to "Music", Tab.Books to "Books").filter { has(it.first) }
+        Section.Activity -> listOf(Tab.Downloads to "Downloads", Tab.Watch to "Watching", Tab.Calendar to "Calendar").filter { has(it.first) }
+        Section.Requests -> listOf(Tab.Requests to "Requests")
+        Section.Server -> listOf(Tab.ServerHub to "Server")
+    }
+}
+
+/** Which tabs sit in the bar, in what order. Home is always first and More always last. (Older layout; kept for settings backups.) */
 object TabPrefs {
     const val MAX = 6
     private val DEFAULT = listOf(Tab.Home, Tab.Shows, Tab.Films, Tab.Requests, Tab.More)
@@ -157,7 +190,7 @@ sealed interface Route {
 }
 
 /** A request from outside (e.g. a notification) to show a tab. [id] makes repeats count. */
-data class OpenTab(val name: String, val id: Long = System.nanoTime())
+data class OpenTab(val name: String, val id: Long = System.nanoTime(), val route: Route? = null)
 
 /** What screens use to open other screens. */
 class Nav(val open: (Route) -> Unit, val back: () -> Unit, val tab: (Tab) -> Unit, val menu: () -> Unit = {})
@@ -165,7 +198,21 @@ class Nav(val open: (Route) -> Unit, val back: () -> Unit, val tab: (Tab) -> Uni
 @Composable
 fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
-    val bar by TabPrefs.bar.collectAsState()
+    val services by vm.services.collectAsState()
+    val types = services.map { it.type }.toSet()
+    // The bar: Library and Requests only when you have something for them.
+    val sections = Section.entries.filter { sec ->
+        when (sec) {
+            Section.Library -> pagesOf(sec, types).isNotEmpty()
+            Section.Requests -> ServiceType.SEERR in types
+            else -> true
+        }
+    }
+    // Each tab comes back to the page you last had open in it.
+    val lastPage = remember { androidx.compose.runtime.mutableStateMapOf<Section, Tab>() }
+    LaunchedEffect(tab) { lastPage[sectionOf(tab)] = tab }
+    // Scroll positions and filters survive switching tabs.
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var stack by remember { mutableStateOf(listOf<Route>()) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -185,13 +232,14 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
         openTab?.let { o ->
             val name = if (o.name == "Library") Tab.Shows.name else o.name // older notifications
             Tab.entries.firstOrNull { it.name == name }?.let { tab = it; stack = emptyList() }
+            o.route?.let { r -> stack = listOf(r) }
         }
     }
     BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
     BackHandler(enabled = !drawer.isOpen && stack.isNotEmpty()) { stack = stack.dropLast(1) }
-    // Pages opened from More go back to More; tabs go back to Home.
+    // A page inside Server goes back to Server's overview; every other tab goes back to Home.
     BackHandler(enabled = !drawer.isOpen && stack.isEmpty() && tab != Tab.Home) {
-        tab = if (tab !in bar && tab != Tab.More) Tab.More else Tab.Home
+        tab = if (sectionOf(tab) == Section.Server && tab != Tab.ServerHub) Tab.ServerHub else Tab.Home
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -210,28 +258,49 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
         ) {
             GlassBackground {
                 AnimatedContent(tab, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "tabs") { t ->
-                    TabFrame(vm, t) {
-                    when (t) {
-                        Tab.Home -> HomeScreen(vm, nav)
-                        Tab.Shows -> LibraryScreen(vm, nav, Kind.TV)
-                        Tab.Films -> LibraryScreen(vm, nav, Kind.MOVIE)
-                        Tab.Requests -> RequestsScreen(vm, nav)
-                        Tab.More -> MoreScreen(vm, nav)
-                        Tab.Downloads -> DownloadsScreen(vm)
-                        Tab.Calendar -> MonthCalendarScreen(vm, nav, showBack = Tab.Calendar !in bar)
-                        Tab.Discover -> DiscoverPage(vm, nav) { tab = Tab.Requests }
-                        Tab.Server -> ServerScreen(vm)
-                        Tab.Watch -> WatchTab(vm)
-                        Tab.Indexers -> IndexersTab(vm)
-                        Tab.Music -> MusicScreen(vm, nav)
-                        Tab.Subtitles -> SubtitlesScreen(vm)
-                        Tab.Books -> BooksScreen(vm)
-                    }
+                    val sec = sectionOf(t)
+                    val pages = pagesOf(sec, types)
+                    val switch = com.wellsey.rudder.ui.components.SectionSwitchInfo(
+                        pages.map { (p, label) -> label to (p == t) },
+                        onPick = { i -> tab = pages[i].first },
+                        back = if (sec == Section.Server && t != Tab.ServerHub) ({ tab = Tab.ServerHub }) else null,
+                        backLabel = "Server",
+                    )
+                    saved.SaveableStateProvider(t.name) {
+                        androidx.compose.runtime.CompositionLocalProvider(com.wellsey.rudder.ui.components.LocalSectionSwitch provides switch) {
+                            TabFrame(vm, t) {
+                                when (t) {
+                                    Tab.Home -> HomeScreen(vm, nav)
+                                    Tab.ServerHub -> ServerHub(vm, nav)
+                                    Tab.Shows -> LibraryScreen(vm, nav, Kind.TV)
+                                    Tab.Films -> LibraryScreen(vm, nav, Kind.MOVIE)
+                                    Tab.Requests -> RequestsScreen(vm, nav)
+                                    Tab.More -> MoreScreen(vm, nav)
+                                    Tab.Downloads -> DownloadsScreen(vm)
+                                    Tab.Calendar -> MonthCalendarScreen(vm, nav)
+                                    Tab.Discover -> DiscoverPage(vm, nav) { tab = Tab.Requests }
+                                    Tab.Server -> ServerScreen(vm)
+                                    Tab.Watch -> WatchTab(vm)
+                                    Tab.Indexers -> IndexersTab(vm)
+                                    Tab.Music -> MusicScreen(vm, nav)
+                                    Tab.Subtitles -> SubtitlesScreen(vm)
+                                    Tab.Books -> BooksScreen(vm)
+                                }
+                            }
+                        }
                     }
                 }
                 com.wellsey.rudder.ui.components.UndoBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
-                // Something opened from More keeps More lit up.
-                BottomBar(bar, if (tab in bar) tab else Tab.More, { tab = it }, Modifier.align(Alignment.BottomCenter))
+                BottomBar(sections, sectionOf(tab), { sec ->
+                    val current = sectionOf(tab)
+                    tab = when {
+                        // Tapping Server again goes back to its overview.
+                        sec == current && sec == Section.Server -> Tab.ServerHub
+                        sec == current -> tab
+                        else -> lastPage[sec]?.takeIf { p -> pagesOf(sec, types).any { it.first == p } || sec == Section.Server || sec == Section.Requests }
+                            ?: pagesOf(sec, types).firstOrNull()?.first ?: Tab.Home
+                    }
+                }, Modifier.align(Alignment.BottomCenter))
             }
         }
 
@@ -258,7 +327,7 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
 
 /** A full-width bar where every tab shows its name. */
 @Composable
-private fun BottomBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier) {
+private fun BottomBar(tabs: List<Section>, selected: Section, onSelect: (Section) -> Unit, modifier: Modifier) {
     Column(modifier.fillMaxWidth().background(Palette.Bar)) {
         HorizontalDivider(color = Palette.Wash.copy(alpha = 0.10f))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp)) {
@@ -266,7 +335,7 @@ private fun BottomBar(tabs: List<Tab>, selected: Tab, onSelect: (Tab) -> Unit, m
                 val on = t == selected
                 val fg by animateColorAsState(if (on) Palette.Accent else Palette.Dim, label = "tf")
                 Column(
-                    Modifier.press { if (t != selected) com.wellsey.rudder.ui.components.Buzz.tick(); onSelect(t) }.weight(1f).height(56.dp),
+                    Modifier.press { if (t != selected) com.wellsey.rudder.ui.components.Buzz.tick(); onSelect(t) }.semantics { contentDescription = t.label }.weight(1f).height(56.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -298,7 +367,7 @@ private fun servicesFor(t: Tab): Set<ServiceType> = when (t) {
     Tab.Music -> setOf(ServiceType.LIDARR)
     Tab.Subtitles -> setOf(ServiceType.BAZARR)
     Tab.Books -> setOf(ServiceType.AUDIOBOOKSHELF)
-    Tab.Home, Tab.More -> emptySet()
+    Tab.Home, Tab.More, Tab.ServerHub -> emptySet()
 }
 
 /** Pull to refresh, "updated" time and offline banners for every tab (Home has its own). */

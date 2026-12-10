@@ -268,6 +268,15 @@ fun HomeServiceCards(vm: RudderViewModel, nav: Nav, editing: Boolean, onDoneEdit
 
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (shown.isEmpty()) Text("All your service cards are hidden. Tap Edit to bring some back.", color = Palette.Dim, fontSize = 14.sp)
+        ServiceCardsGrid(vm, nav, shown)
+    }
+    HomeCardsEditor(vm, editing, onDoneEditing)
+}
+
+/** Two-up cards with each service's mascot and live numbers; tapping one opens it. */
+@Composable
+fun ServiceCardsGrid(vm: RudderViewModel, nav: Nav, shown: List<ServiceConfig>) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         shown.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { s ->
@@ -296,7 +305,13 @@ fun HomeServiceCards(vm: RudderViewModel, nav: Nav, editing: Boolean, onDoneEdit
             }
         }
     }
+}
 
+@Composable
+private fun HomeCardsEditor(vm: RudderViewModel, editing: Boolean, onDoneEditing: () -> Unit) {
+    val services by vm.services.collectAsState()
+    val hidden by HomeCards.hidden.collectAsState()
+    val order by HomeCards.order.collectAsState()
     if (editing) {
         val all = HomeCards.sorted(services, order)
         AlertDialog(

@@ -138,9 +138,11 @@ fun Wordmark(subtitle: String?, modifier: Modifier = Modifier, spinning: Boolean
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
     Column(modifier.padding(top = 8.dp, bottom = 12.dp)) {
+        SectionBack()
         Text(title, color = Palette.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
         if (subtitle != null) Text(subtitle, color = Palette.Dim, fontSize = 15.sp)
-        // On a tab: when it last updated, and any of its services that can't be reached.
+        // On a tab: the pages inside it, when it last updated, and any of its services that can't be reached.
+        SectionSwitchRow()
         LocalTabInfo.current?.let { TabInfoLines(it) }
     }
 }

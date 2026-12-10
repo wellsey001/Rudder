@@ -16,6 +16,7 @@ class RudderApp : Application() {
         com.wellsey.rudder.notify.Inbox.init(this)
         com.wellsey.rudder.ui.components.ViewPrefs.init(this)
         com.wellsey.rudder.ui.components.Buzz.init(this)
+        com.wellsey.rudder.data.DiskCache.init(this)
         Looks.init(this)
         com.wellsey.rudder.ui.screens.TabPrefs.init(this)
         com.wellsey.rudder.ui.screens.HomeCards.init(this)

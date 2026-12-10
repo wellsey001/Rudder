@@ -66,7 +66,7 @@ private val DayFmt = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK)
 
 /** A month at a glance: dots on days with releases, tap a day to see what's out. */
 @Composable
-fun MonthCalendarScreen(vm: RudderViewModel, nav: Nav, showBack: Boolean) {
+fun MonthCalendarScreen(vm: RudderViewModel, nav: Nav, showBack: Boolean = false) {
     val months by vm.months.collectAsState()
     val today = remember { LocalDate.now() }
     var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
@@ -112,6 +112,8 @@ fun MonthCalendarScreen(vm: RudderViewModel, nav: Nav, showBack: Boolean) {
                     selected = today.toString()
                 }
             }
+            com.wellsey.rudder.ui.components.SectionSwitchRow()
+            com.wellsey.rudder.ui.components.LocalTabInfo.current?.let { com.wellsey.rudder.ui.components.TabInfoLinesPublic(it) }
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(Icons.Rounded.ChevronLeft, "Previous month", tint = Palette.Text) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {

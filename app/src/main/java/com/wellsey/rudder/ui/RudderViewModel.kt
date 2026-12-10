@@ -143,10 +143,17 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             val statuses = services.value.filter { it.type.ready }.map { s -> async { s.id to statusOf(s) } }
             val online = statuses.awaitAll().toMap()
             _status.value = online
-            val up = arr().filter { online[it.id]?.online == true }
+            com.wellsey.rudder.data.DiskCache.saveStatus(online)
+            // A service that can't be reached keeps what was last loaded from it.
+            val oldLib = _library.value
+            val oldCal = _calendar.value
+            val lib = arr().map { s ->
+                async { if (online[s.id]?.online == true) runCatching { ArrClient(s).library() }.getOrElse { oldLib.filter { it.serviceId == s.id } } else oldLib.filter { it.serviceId == s.id } }
+            }
+            val cal = queueApps().map { s ->
+                async { if (online[s.id]?.online == true) runCatching { ArrClient(s).calendar() }.getOrElse { oldCal.filter { it.serviceId == s.id } } else oldCal.filter { it.serviceId == s.id } }
+            }
             val upAll = queueApps().filter { online[it.id]?.online == true }
-            val lib = up.map { s -> async { runCatching { ArrClient(s).library() }.getOrDefault(emptyList()) } }
-            val cal = upAll.map { s -> async { runCatching { ArrClient(s).calendar() }.getOrDefault(emptyList()) } }
             val q = upAll.map { s -> async { runCatching { ArrClient(s).queue() }.getOrDefault(emptyList()) } }
             launch { refreshRequests() }
             launch { refreshTorrents() }
@@ -162,6 +169,11 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
             _calendar.value = cal.awaitAll().flatten().sortedBy { it.date }
             _queue.value = q.awaitAll().flatten()
             _loading.value = false
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.wellsey.rudder.data.DiskCache.saveLibrary(_library.value)
+                com.wellsey.rudder.data.DiskCache.saveCalendar(_calendar.value)
+                com.wellsey.rudder.data.DiskCache.saveQueue(_queue.value)
+            }
             touched()
             saveWidgets()
         }
@@ -432,7 +444,10 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
                 })
             }
         }.awaitAll()
-        _summaries.value = got.filterNotNull().mapNotNull { (id, v) -> v?.let { id to it } }.toMap()
+        // Keep the last good numbers for a card when a service can't be reached right now.
+        val fresh = got.filterNotNull().mapNotNull { (id, v) -> v?.let { id to it } }.toMap()
+        _summaries.value = fresh.mapValues { (id, v) -> if (v.big == "–") _summaries.value[id] ?: v else v }
+        com.wellsey.rudder.data.DiskCache.saveSummaries(_summaries.value.filterValues { it.big != "–" })
     }
 
     // ---- Music (Lidarr) ----
@@ -440,7 +455,9 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
     val artists: StateFlow<List<com.wellsey.rudder.data.Artist>> = _artists
 
     suspend fun refreshMusic() {
-        _artists.value = lidarr().map { s -> viewModelScope.async { runCatching { com.wellsey.rudder.data.LidarrClient(s).artists() }.getOrDefault(emptyList()) } }.awaitAll().flatten()
+        val old = _artists.value
+        _artists.value = lidarr().map { s -> viewModelScope.async { runCatching { com.wellsey.rudder.data.LidarrClient(s).artists() }.getOrElse { old.filter { it.serviceId == s.id } } } }.awaitAll().flatten()
+        com.wellsey.rudder.data.DiskCache.saveArtists(_artists.value)
     }
 
     fun reloadMusic() {
@@ -464,6 +481,17 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
 
     // Last, so everything above exists before the first refresh runs (it can run straight away).
     init {
+        // Show what was loaded last time straight away, then refresh in the background.
+        runCatching {
+            with(com.wellsey.rudder.data.DiskCache) {
+                _library.value = loadLibrary()
+                _calendar.value = loadCalendar()
+                _queue.value = loadQueue()
+                _status.value = loadStatus()
+                _summaries.value = loadSummaries()
+                _artists.value = loadArtists()
+            }
+        }
         viewModelScope.launch { services.collect { refreshAll() } }
     }
 }

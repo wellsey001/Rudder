@@ -250,9 +250,6 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
             }
         }
 
-        item { SectionHeader("Tab bar") }
-        item { TabBarCard() }
-
         item { SectionHeader("Security") }
         item { LockCard() }
 
