@@ -114,6 +114,7 @@ fun MonthCalendarScreen(vm: RudderViewModel, nav: Nav, showBack: Boolean = false
             }
             com.wellsey.rudder.ui.components.SectionSwitchRow()
             com.wellsey.rudder.ui.components.LocalTabInfo.current?.let { com.wellsey.rudder.ui.components.TabInfoLinesPublic(it) }
+            com.wellsey.rudder.ui.components.FirstTimeHint()
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { month = ym.minusMonths(1).toString() }) { Icon(Icons.Rounded.ChevronLeft, "Previous month", tint = Palette.Text) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
