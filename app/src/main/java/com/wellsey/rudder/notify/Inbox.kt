@@ -9,7 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** One thing Rudder told you about. [type] picks the mascot and where tapping goes. */
-data class InboxItem(val id: Long, val time: Long, val type: ServiceType?, val title: String, val text: String, val tab: String)
+data class InboxItem(val id: Long, val time: Long, val type: ServiceType?, val title: String, val text: String, val tab: String, val item: String? = null)
 
 /** Every notification Rudder posts is also kept here (newest first) for the bell on Home. */
 object Inbox {
@@ -35,7 +35,7 @@ object Inbox {
                 InboxItem(
                     o.optLong("id"), o.optLong("time"),
                     runCatching { ServiceType.valueOf(o.optString("type")) }.getOrNull(),
-                    o.optString("title"), o.optString("text"), o.optString("tab"),
+                    o.optString("title"), o.optString("text"), o.optString("tab"), o.optString("item").ifBlank { null },
                 )
             }
         }.getOrDefault(emptyList())
@@ -43,10 +43,10 @@ object Inbox {
     }
 
     @Synchronized
-    fun add(ctx: Context, type: ServiceType?, title: String, text: String, tab: String) {
+    fun add(ctx: Context, type: ServiceType?, title: String, text: String, tab: String, link: String? = null) {
         init(ctx)
         val now = System.currentTimeMillis()
-        val item = InboxItem(now, now, type, title, text, tab)
+        val item = InboxItem(now, now, type, title, text, tab, link)
         val list = (listOf(item) + _items.value).take(MAX)
         save(list, _unread.value + 1)
     }
@@ -65,7 +65,7 @@ object Inbox {
 
     private fun save(list: List<InboxItem>, unread: Int) {
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("id", it.id).put("time", it.time).put("type", it.type?.name ?: "").put("title", it.title).put("text", it.text).put("tab", it.tab)) }
+        list.forEach { a.put(JSONObject().put("id", it.id).put("time", it.time).put("type", it.type?.name ?: "").put("title", it.title).put("text", it.text).put("tab", it.tab).put("item", it.item ?: "")) }
         prefs?.edit()?.putString("items", a.toString())?.putInt("unread", unread)?.commit()
         _items.value = list
         _unread.value = unread

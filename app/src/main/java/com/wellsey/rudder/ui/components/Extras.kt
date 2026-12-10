@@ -289,3 +289,32 @@ fun SectionSwitchRow() {
         }
     }
 }
+
+
+// ---------- Quick actions (long-press) ----------
+
+data class QuickAction(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val danger: Boolean = false, val run: () -> Unit)
+
+/** A short menu from the bottom of the screen: what you can do with the thing you long-pressed. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun QuickActions(title: String, subtitle: String = "", actions: List<QuickAction>, onDismiss: () -> Unit) {
+    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Palette.Bg) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
+            Text(title, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)
+            if (subtitle.isNotBlank()) Text(subtitle, color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+            actions.forEach { a ->
+                Row(
+                    Modifier.fillMaxWidth().press { onDismiss(); a.run() }.padding(vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    a.icon?.let { Icon(it, null, tint = if (a.danger) Palette.Red else Palette.Accent, modifier = Modifier.size(24.dp)) }
+                    Text(a.label, color = if (a.danger) Palette.Red else Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = if (a.icon != null) 16.dp else 0.dp))
+                }
+            }
+        }
+    }
+}

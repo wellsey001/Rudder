@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.pressLong
 import androidx.compose.material.icons.rounded.Block
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,8 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
     val queue = remember(allQueue, hidden) { allQueue.filter { "q:" + it.serviceId + it.id !in hidden } }
     val view = androidx.compose.ui.platform.LocalView.current
     var fixAll by remember { mutableStateOf(false) }
+    var quickQ by remember { mutableStateOf<QueueItem?>(null) }
+    val nav = LocalNav.current
 
     /** Removes items after a few seconds (Undo in between). With [block], they're blocklisted so Sonarr/Radarr search again. */
     fun removeLater(items: List<QueueItem>, block: Boolean) {
@@ -112,7 +115,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
                 rightIcon = Icons.Rounded.Block,
                 modifier = Modifier.padding(bottom = 10.dp),
             ) {
-            Column(Modifier.fillMaxWidth().glass().padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
+            Column(Modifier.fillMaxWidth().pressLong(onLongClick = { quickQ = q }) {}.glass().padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(q.title, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -147,6 +150,10 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
             }
             }
         }
+    }
+
+    quickQ?.let { q ->
+        com.wellsey.rudder.ui.components.QuickActions(q.title, q.detail, queueQuickActions(nav, q) { block -> removeLater(listOf(q), block) }) { quickQ = null }
     }
 
     if (fixAll) {

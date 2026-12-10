@@ -1,6 +1,7 @@
 package com.wellsey.rudder.ui.screens
 
 import com.wellsey.rudder.ui.components.press
+import com.wellsey.rudder.ui.components.pressLong
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +71,8 @@ fun LibraryScreen(vm: RudderViewModel, nav: Nav, kind: Kind) {
     var query by rememberSaveable { mutableStateOf("") }
     var sort by com.wellsey.rudder.ui.components.rememberEnumPref("library.sort.$kind", Sort.Az)
     var filter by com.wellsey.rudder.ui.components.rememberEnumPref("library.filter.$kind", LFilter.All)
+    var quick by remember { mutableStateOf<Media?>(null) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val has = services.any { it.type == if (kind == Kind.TV) com.wellsey.rudder.data.ServiceType.SONARR else com.wellsey.rudder.data.ServiceType.RADARR }
 
     val shown = remember(library, kind, query, sort, filter) {
@@ -127,17 +130,20 @@ fun LibraryScreen(vm: RudderViewModel, nav: Nav, kind: Kind) {
                 if (!has) MascotEmpty(if (kind == Kind.TV) com.wellsey.rudder.data.ServiceType.SONARR else com.wellsey.rudder.data.ServiceType.RADARR, if (kind == Kind.TV) "No Sonarr yet" else "No Radarr yet", if (kind == Kind.TV) "Add Sonarr in Settings to see your shows here." else "Add Radarr in Settings to see your films here.")
             }
         }
-        items(shown, key = { it.key }) { m -> PosterTile(m) { nav.open(Route.Detail(m.key)) } }
+        items(shown, key = { it.key }) { m -> PosterTile(m, onLong = { quick = m }) { nav.open(Route.Detail(m.key)) } }
+    }
+    quick?.let { m ->
+        com.wellsey.rudder.ui.components.QuickActions(m.title, if (m.year > 0) "${m.year}" else "", mediaQuickActions(vm, nav, ctx, m)) { quick = null }
     }
 }
 
 @Composable
-private fun PosterTile(m: Media, onClick: () -> Unit) {
-    Column(Modifier.press(onClick = onClick)) {
+private fun PosterTile(m: Media, onLong: () -> Unit, onClick: () -> Unit) {
+    Column(Modifier.pressLong(onLongClick = onLong, onClick = onClick)) {
         Box {
             Poster(m.poster, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
             val badge = when {
-                !m.monitored -> "Unmonitored" to Color(0xCC444C5C)
+                !m.monitored -> "Auto-download off" to Color(0xCC444C5C)
                 m.complete -> null
                 m.kind == Kind.TV -> "${m.missing} missing" to Palette.Red.copy(alpha = 0.9f)
                 else -> "Missing" to Palette.Red.copy(alpha = 0.9f)

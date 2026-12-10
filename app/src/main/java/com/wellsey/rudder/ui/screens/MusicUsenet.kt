@@ -78,6 +78,7 @@ import com.wellsey.rudder.ui.components.SearchField
 import com.wellsey.rudder.ui.components.SectionHeader
 import com.wellsey.rudder.ui.components.glass
 import com.wellsey.rudder.ui.components.press
+import com.wellsey.rudder.ui.components.pressLong
 import com.wellsey.rudder.ui.components.rememberPref
 import com.wellsey.rudder.util.Fmt
 import kotlinx.coroutines.delay
@@ -322,6 +323,7 @@ fun MusicScreen(vm: RudderViewModel, nav: Nav) {
     var filter by rememberEnumPref("music.filter", MFilter.All)
     var open by remember { mutableStateOf<Artist?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var quickA by remember { mutableStateOf<Artist?>(null) }
     LaunchedEffect(Unit) { vm.refreshMusic() }
     val missing = rememberLoad(lid.map { it.id }) { lid.flatMap { s -> runCatching { LidarrClient(s).missing().map { s to it } }.getOrDefault(emptyList()) } }
     val queue = rememberLoad(lid.map { it.id }, everyMs = 10_000) { lid.flatMap { s -> runCatching { LidarrClient(s).queue() }.getOrDefault(emptyList()) } }
@@ -396,7 +398,7 @@ fun MusicScreen(vm: RudderViewModel, nav: Nav) {
         }
         items(shown.size, key = { shown[it].key }) { i ->
             val a = shown[i]
-            Column(Modifier.press { open = a }) {
+            Column(Modifier.pressLong(onLongClick = { quickA = a }) { open = a }) {
                 Box {
                     Poster(a.image, Modifier.fillMaxWidth().aspectRatio(1f))
                     if (!a.monitored || (a.monitored && !a.complete && a.tracks > 0)) Text(
@@ -415,6 +417,16 @@ fun MusicScreen(vm: RudderViewModel, nav: Nav) {
         ArtistPage(vm, a, nav) { open = null }
     }
     if (adding) AddArtistDialog(vm, lid.first()) { adding = false }
+    quickA?.let { a ->
+        val svc = com.wellsey.rudder.data.ServiceStore.get(a.serviceId)
+        if (svc != null) com.wellsey.rudder.ui.components.QuickActions(a.name, "${a.haveTracks} of ${a.tracks} tracks", listOf(
+            com.wellsey.rudder.ui.components.QuickAction("Open") { open = a },
+            com.wellsey.rudder.ui.components.QuickAction("Search for missing albums") { vm.viewModelScopeLaunch(ctx, "Searching for ${a.name}") { LidarrClient(svc).searchArtist(a.id) } },
+            com.wellsey.rudder.ui.components.QuickAction(if (a.monitored) "Stop auto-downloading" else "Auto-download new albums") {
+                vm.viewModelScopeLaunch(ctx, if (a.monitored) "Won't download ${a.name} any more" else "Will download ${a.name}") { LidarrClient(svc).setArtistMonitored(a.id, !a.monitored); vm.refreshMusic() }
+            },
+        )) { quickA = null }
+    }
 }
 
 /** Runs [block] in the background and toasts [ok] or the error. */

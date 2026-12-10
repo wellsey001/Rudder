@@ -105,6 +105,30 @@ class UnraidClient(private val s: ServiceConfig) {
         }
     }
 
+    /**
+     * Your Docker containers that look like services Rudder knows (by image name), with the
+     * address to reach each: its WebUI link if Unraid has one, else the server plus the mapped port.
+     */
+    suspend fun discover(): List<FoundService> {
+        val host = java.net.URI(Reach.base(s)).host ?: return emptyList()
+        val withPorts = runCatching { q("query { docker { containers { names image webUiUrl ports { privatePort publicPort } } } }") }.getOrNull()
+        val o = withPorts ?: q("query { docker { containers { names image webUiUrl } } }")
+        val list = o.optJSONObject("docker")?.optJSONArray("containers") ?: return emptyList()
+        return (0 until list.length()).mapNotNull { i ->
+            val c = list.getJSONObject(i)
+            val image = c.optString("image").lowercase()
+            val name = c.optJSONArray("names")?.optString(0)?.trimStart('/') ?: image
+            val type = ImageMatch.typeFor(image, name.lowercase()) ?: return@mapNotNull null
+            val web = c.optString("webUiUrl").takeIf { it.startsWith("http") && !it.contains("[IP]") && !it.contains("[PORT") }
+            val ports = c.optJSONArray("ports")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+            val public = ports.firstOrNull { it.optInt("privatePort") == type.port }?.optInt("publicPort")?.takeIf { it > 0 }
+                ?: ports.firstOrNull { it.optInt("publicPort") > 0 }?.optInt("publicPort")
+            val url = web?.let { w -> java.net.URI(w).let { u -> "${u.scheme}://${u.host}${if (u.port > 0) ":${u.port}" else ""}" } }
+                ?: "http://$host:${public ?: type.port}"
+            FoundService(type, name.replaceFirstChar { it.uppercase() }, url)
+        }.distinctBy { it.type to it.url }
+    }
+
     suspend fun version(): String = q("query { vars { version } }").optJSONObject("vars")?.optString("version") ?: ""
 
     suspend fun overview(): UnraidOverview {
@@ -183,5 +207,26 @@ class UnraidClient(private val s: ServiceConfig) {
 
     suspend fun stop(id: String) {
         q("mutation(\$id: PrefixedID!) { docker { stop(id: \$id) { id state } } }", JSONObject().put("id", id))
+    }
+}
+
+
+data class FoundService(val type: ServiceType, val name: String, val url: String)
+
+/** Recognises a service from its Docker image (linuxserver, hotio, official images...). */
+object ImageMatch {
+    private val rules = listOf(
+        "jellyseerr" to ServiceType.SEERR, "overseerr" to ServiceType.SEERR, "seerr" to ServiceType.SEERR,
+        "sonarr" to ServiceType.SONARR, "radarr" to ServiceType.RADARR, "lidarr" to ServiceType.LIDARR, "prowlarr" to ServiceType.PROWLARR,
+        "bazarr" to ServiceType.BAZARR, "qbittorrent" to ServiceType.QBITTORRENT, "transmission" to ServiceType.TRANSMISSION,
+        "deluge" to ServiceType.DELUGE, "sabnzbd" to ServiceType.SABNZBD, "nzbget" to ServiceType.NZBGET, "jackett" to ServiceType.JACKETT,
+        "nzbhydra" to ServiceType.NZBHYDRA, "jellystat" to ServiceType.JELLYSTAT, "jellyfin" to ServiceType.JELLYFIN, "emby" to ServiceType.EMBY,
+        "plex" to ServiceType.PLEX, "tautulli" to ServiceType.TAUTULLI, "tdarr" to ServiceType.TDARR, "uptime-kuma" to ServiceType.UPTIME_KUMA,
+        "uptimekuma" to ServiceType.UPTIME_KUMA, "portainer" to ServiceType.PORTAINER, "audiobookshelf" to ServiceType.AUDIOBOOKSHELF,
+    )
+
+    fun typeFor(image: String, name: String): ServiceType? {
+        val repo = image.substringAfterLast('/').substringBefore(':')
+        return rules.firstOrNull { (k, _) -> repo.contains(k) }?.second ?: rules.firstOrNull { (k, _) -> name.contains(k) }?.second
     }
 }

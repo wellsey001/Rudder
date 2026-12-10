@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.pressLong
 import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -82,25 +83,42 @@ private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
     val requests by vm.requests.collectAsState()
     var filter by com.wellsey.rudder.ui.components.rememberEnumPref("requests.filter", ReqFilter.Pending)
     var busy by remember { mutableStateOf(setOf<String>()) }
+    var quickR by remember { mutableStateOf<SeerrRequest?>(null) }
     val services by vm.services.collectAsState()
     val hasSeerr = services.any { it.type == com.wellsey.rudder.data.ServiceType.SEERR }
     val pending = requests.count { it.pending }
-    val shown = remember(requests, filter) {
+    val hiddenKeys by com.wellsey.rudder.ui.components.Undo.hidden.collectAsState()
+    val shown = remember(requests, filter, hiddenKeys) {
         when (filter) {
             ReqFilter.Pending -> requests.filter { it.pending }
             ReqFilter.Approved -> requests.filter { it.status == 2 }
             ReqFilter.All -> requests
-        }
+        }.filter { "req:" + it.key !in hiddenKeys }
     }
 
     LaunchedEffect(Unit) { vm.reloadRequests() }
 
     fun decide(r: SeerrRequest, approve: Boolean) {
+        if (!approve) {
+            // Declining waits a few seconds so a mis-tap can be undone.
+            com.wellsey.rudder.ui.components.Undo.later("Declined ${r.title}", setOf("req:" + r.key), done = { err -> if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show() }) {
+                val svc = com.wellsey.rudder.data.ServiceStore.get(r.serviceId) ?: return@later null
+                val err = runCatching { com.wellsey.rudder.data.SeerrClient(svc).decline(r.id) }.exceptionOrNull()?.let { com.wellsey.rudder.data.Http.friendly(it) }
+                if (err == null) com.wellsey.rudder.ui.components.Buzz.ok() else com.wellsey.rudder.ui.components.Buzz.error()
+                vm.reloadRequests()
+                err
+            }
+            return
+        }
         busy = busy + r.key
         vm.seerrAct(r.serviceId, { err ->
             busy = busy - r.key
             Toast.makeText(ctx, err ?: if (approve) "Approved ${r.title}" else "Declined ${r.title}", Toast.LENGTH_SHORT).show()
         }) { if (approve) it.approve(r.id) else it.decline(r.id) }
+    }
+
+    quickR?.let { r ->
+        com.wellsey.rudder.ui.components.QuickActions(r.title, "Asked for by ${r.requestedBy}", requestQuickActions(r, { ok -> decide(r, ok) }, null)) { quickR = null }
     }
 
     LazyColumn(
@@ -120,7 +138,7 @@ private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
             if (shown.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.SEERR, if (filter == ReqFilter.Pending) "No requests waiting" else "No requests yet", if (filter == ReqFilter.Pending) "Nice. Twinkle will let you know when someone asks." else "When someone asks for something, it shows up here.")
         }
         items(shown, key = { it.key }) { r ->
-            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).glass().padding(12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).pressLong(onLongClick = { quickR = r }) {}.glass().padding(12.dp)) {
                 Row {
                     Poster(r.poster, Modifier.width(70.dp).height(105.dp), corner = 10.dp)
                     Spacer(Modifier.width(12.dp))

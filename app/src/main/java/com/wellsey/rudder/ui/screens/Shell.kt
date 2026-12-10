@@ -192,6 +192,9 @@ sealed interface Route {
 /** A request from outside (e.g. a notification) to show a tab. [id] makes repeats count. */
 data class OpenTab(val name: String, val id: Long = System.nanoTime(), val route: Route? = null)
 
+/** The app's [Nav], for screens deep inside a tab that aren't handed one. */
+val LocalNav = androidx.compose.runtime.staticCompositionLocalOf<Nav?> { null }
+
 /** What screens use to open other screens. */
 class Nav(val open: (Route) -> Unit, val back: () -> Unit, val tab: (Tab) -> Unit, val menu: () -> Unit = {})
 
@@ -267,7 +270,7 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                         backLabel = "Server",
                     )
                     saved.SaveableStateProvider(t.name) {
-                        androidx.compose.runtime.CompositionLocalProvider(com.wellsey.rudder.ui.components.LocalSectionSwitch provides switch) {
+                        androidx.compose.runtime.CompositionLocalProvider(com.wellsey.rudder.ui.components.LocalSectionSwitch provides switch, LocalNav provides nav) {
                             TabFrame(vm, t) {
                                 when (t) {
                                     Tab.Home -> HomeScreen(vm, nav)

@@ -298,7 +298,7 @@ private fun DockerSection(vm: RudderViewModel, containers: List<Container>) {
                 Switch(
                     checked = c.running,
                     enabled = c.id !in busy,
-                    onCheckedChange = { on -> if (on) act(c, true) else stopping = c },
+                    onCheckedChange = { on -> if (on) act(c, true) else com.wellsey.rudder.ui.components.Undo.later("Stopping ${c.name}", emptySet()) { act(c, false); null } },
                     colors = SwitchDefaults.colors(checkedTrackColor = Palette.Green, checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent)
                 )
             }

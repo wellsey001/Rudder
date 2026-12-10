@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.components
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.MonitorHeart
@@ -247,6 +248,25 @@ fun Progress(value: Float, modifier: Modifier = Modifier, colour: Color = Palett
  * Makes something tappable with a little squash: it shrinks and dims while pressed, then springs
  * back. Put it first in the chain so the whole thing (background, border and all) moves together.
  */
+/** [press], plus a long-press (with a buzz) for quick actions. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.pressLong(onLongClick: () -> Unit, onClick: () -> Unit): Modifier = composed {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.94f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 700f), label = "press"
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        alpha = if (pressed) 0.88f else 1f
+    }.combinedClickable(
+        interactionSource = source, indication = null, onClick = onClick,
+        onLongClick = { Buzz.ok(); onLongClick() },
+    )
+}
+
 fun Modifier.press(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()

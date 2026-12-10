@@ -114,7 +114,23 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
                 }
             }
             items(shown, key = { it.guid + it.indexerId }) { rel ->
-                ReleaseRow(rel, rel.guid in grabbed) { confirm = rel }
+                ReleaseRow(rel, rel.guid in grabbed) {
+                    // Releases Sonarr/Radarr would skip still ask first, with the reasons; the rest go after a few seconds to Undo.
+                    if (rel.rejected) confirm = rel
+                    else com.wellsey.rudder.ui.components.Undo.later("Downloading ${rel.title.take(40)}", emptySet(), done = { err ->
+                        if (err == null) grabbed = grabbed + rel.guid
+                        Toast.makeText(ctx, err ?: "Sent to your download client", Toast.LENGTH_SHORT).show()
+                    }) {
+                        try {
+                            vm.client(r.serviceId)?.grab(rel)
+                            com.wellsey.rudder.ui.components.Buzz.ok()
+                            null
+                        } catch (e: Exception) {
+                            com.wellsey.rudder.ui.components.Buzz.error()
+                            com.wellsey.rudder.data.Http.friendly(e)
+                        }
+                    }
+                }
             }
         }
     }

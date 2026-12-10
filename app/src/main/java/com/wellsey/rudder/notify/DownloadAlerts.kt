@@ -47,10 +47,13 @@ object DownloadAlerts {
         if (readyEnabled(ctx)) {
             val since = p.getLong("since", 0)
             if (since > 0) {
-                val titles = ServiceStore.services.value.filter { it.type.isArr }.flatMap { s ->
-                    runCatching { ArrClient(s).imported(Instant.ofEpochMilli(since)) }.getOrDefault(emptyList())
+                val items = ServiceStore.services.value.filter { it.type.isArr }.flatMap { s ->
+                    runCatching { ArrClient(s).importedItems(Instant.ofEpochMilli(since)).map { Triple(it.first, it.second, s.type) } }.getOrDefault(emptyList())
                 }
-                post(ctx, "Ready to watch", titles, "ready")
+                // All from one show or film: the notification opens it.
+                val keys = items.map { it.second }.distinct()
+                val tab = if (items.isNotEmpty() && items.all { it.third == ServiceType.RADARR }) "Films" else "Shows"
+                post(ctx, "Ready to watch", items.map { it.first }, "ready", keys.singleOrNull(), tab)
             }
             p.edit().putLong("since", now.toEpochMilli()).apply()
         }
@@ -67,19 +70,19 @@ object DownloadAlerts {
         }
     }
 
-    private fun post(ctx: Context, heading: String, titles: List<String>, group: String) {
+    private fun post(ctx: Context, heading: String, titles: List<String>, group: String, item: String? = null, tab: String = if (group == "ready") "Shows" else "Downloads") {
         if (titles.isEmpty()) return
         Inbox.add(
             ctx, if (group == "ready") ServiceType.SONARR else ServiceType.QBITTORRENT,
             if (titles.size == 1) heading else "$heading: ${titles.size} new", titles.take(6).joinToString(", ") + if (titles.size > 6) " and ${titles.size - 6} more" else "",
-            if (group == "ready") "Shows" else "Downloads",
+            tab, item,
         )
         if (Build.VERSION.SDK_INT >= 33 &&
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val open = PendingIntent.getActivity(
-            ctx, group.hashCode(),
-            Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, if (group == "ready") "Shows" else "Downloads")
+            ctx, (group + (item ?: "")).hashCode(),
+            Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab).apply { item?.let { putExtra(MainActivity.EXTRA_ITEM, it) } }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )

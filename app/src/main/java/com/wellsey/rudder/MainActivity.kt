@@ -27,6 +27,8 @@ import com.wellsey.rudder.ui.theme.RudderTheme
 class MainActivity : FragmentActivity() {
     companion object {
         const val EXTRA_TAB = "com.wellsey.rudder.TAB"
+        /** A show or film to open ("serviceId:mediaId"). */
+        const val EXTRA_ITEM = "com.wellsey.rudder.ITEM"
     }
 
     private val vm: RudderViewModel by viewModels()
@@ -58,7 +60,9 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handle(i: Intent?) {
-        i?.getStringExtra(EXTRA_TAB)?.let { openTab = OpenTab(it) }
+        i?.getStringExtra(EXTRA_TAB)?.let { t ->
+            openTab = OpenTab(t, route = i.getStringExtra(EXTRA_ITEM)?.let { com.wellsey.rudder.ui.screens.Route.Detail(it) })
+        }
     }
 
     override fun onStart() {

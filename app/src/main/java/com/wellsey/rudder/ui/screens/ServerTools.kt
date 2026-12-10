@@ -224,8 +224,8 @@ fun PortainerView(vm: RudderViewModel, s: ServiceConfig, header: @Composable () 
                     Text(c.image, color = Palette.Faint, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (c.running) {
-                    IconButton(onClick = { stopping = c to "restart" }) { Icon(Icons.Rounded.RestartAlt, "Restart", tint = Palette.Dim) }
-                    IconButton(onClick = { stopping = c to "stop" }) { Icon(Icons.Rounded.Stop, "Stop", tint = Palette.Dim) }
+                    IconButton(onClick = { com.wellsey.rudder.ui.components.Undo.later("Restarting ${c.name}", emptySet()) { act(c, "restart"); null } }) { Icon(Icons.Rounded.RestartAlt, "Restart", tint = Palette.Dim) }
+                    IconButton(onClick = { com.wellsey.rudder.ui.components.Undo.later("Stopping ${c.name}", emptySet()) { act(c, "stop"); null } }) { Icon(Icons.Rounded.Stop, "Stop", tint = Palette.Dim) }
                 } else IconButton(onClick = { act(c, "start") }) { Icon(Icons.Rounded.PlayArrow, "Start", tint = Palette.Accent) }
             }
         }

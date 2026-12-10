@@ -91,8 +91,13 @@ fun NotificationBell(nav: Nav) {
                             InboxRow(item, onOpen = {
                                 open = false
                                 val t = item.type
-                                if (t != null) nav.tab(destination(t))
-                                else Tab.entries.firstOrNull { it.name == item.tab }?.let(nav.tab)
+                                val tabByName = Tab.entries.firstOrNull { it.name == item.tab }
+                                when {
+                                    // Opens the very show or film it was about.
+                                    item.item != null -> { tabByName?.let(nav.tab); nav.open(Route.Detail(item.item)) }
+                                    t != null -> nav.tab(destination(t))
+                                    else -> tabByName?.let(nav.tab)
+                                }
                             }, onDismiss = { Inbox.remove(item.id) })
                         }
                     }

@@ -1,5 +1,8 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Search
 import com.wellsey.rudder.ui.components.press
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -92,6 +95,8 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
+    var finding by remember { mutableStateOf(false) }
+    if (finding) FindOnUnraidDialog(vm, nav) { finding = false }
     val ctx = LocalContext.current
     val services by vm.services.collectAsState()
     val status by vm.status.collectAsState()
@@ -141,6 +146,19 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 Icon(Icons.Rounded.Add, null, tint = Palette.Accent)
                 Spacer(Modifier.width(10.dp))
                 Text("Add a service", color = Palette.Accent, fontWeight = FontWeight.SemiBold)
+            }
+            if (services.any { it.type == ServiceType.UNRAID }) {
+                Row(
+                    Modifier.padding(top = 8.dp).press { finding = true }.fillMaxWidth().glass().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Search, null, tint = Palette.Accent)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Find services on Unraid", color = Palette.Accent, fontWeight = FontWeight.SemiBold)
+                        Text("Fills in names and addresses from your containers", color = Palette.Dim, fontSize = 13.sp)
+                    }
+                }
             }
         }
 
@@ -264,14 +282,73 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
 
 /** Add a new service, or edit / remove an existing one. */
 @OptIn(ExperimentalLayoutApi::class)
+/** A service found on Unraid, waiting to fill in the Add a service form. */
+object ServicePrefill {
+    var next: com.wellsey.rudder.data.FoundService? = null
+}
+
+@Composable
+private fun FindOnUnraidDialog(vm: RudderViewModel, nav: Nav, onClose: () -> Unit) {
+    val services by vm.services.collectAsState()
+    val unraid = services.firstOrNull { it.type == ServiceType.UNRAID }
+    var found by remember { mutableStateOf<List<com.wellsey.rudder.data.FoundService>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(unraid?.id) {
+        if (unraid == null) return@LaunchedEffect
+        try {
+            found = com.wellsey.rudder.data.UnraidClient(unraid).discover()
+        } catch (e: Exception) {
+            error = com.wellsey.rudder.data.Http.friendly(e)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Services on your Unraid") },
+        text = {
+            Column {
+                when {
+                    error != null -> Text(error!!, color = Palette.Red)
+                    found == null -> Text("Looking at your containers…", color = Palette.Dim)
+                    found!!.isEmpty() -> Text("No containers Rudder recognises.", color = Palette.Dim)
+                }
+                val list = found.orEmpty()
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(list.size) { i ->
+                        val f = list[i]
+                        val added = services.any { it.type == f.type && (it.localUrl.trimEnd('/') == f.url || it.remoteUrl.trimEnd('/') == f.url) }
+                        Row(
+                            Modifier.fillMaxWidth().press(enabled = !added) {
+                                ServicePrefill.next = f
+                                onClose()
+                                nav.open(Route.EditService(null))
+                            }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Mascot(f.type, 36.dp)
+                            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                                Text(f.type.label, fontWeight = FontWeight.SemiBold, color = if (added) Palette.Faint else Palette.Text)
+                                Text(if (added) "Already added" else f.url, fontSize = 12.sp, color = Palette.Dim, maxLines = 1)
+                            }
+                            if (!added) Text("Add", color = Palette.Accent, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                if (!found.isNullOrEmpty()) Text("Tap one to add it. You'll just need to paste its API key.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } }
+    )
+}
+
 @Composable
 fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val existing = remember(id) { id?.let { ServiceStore.get(it) } }
-    var type by remember { mutableStateOf(existing?.type) }
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var local by remember { mutableStateOf(existing?.localUrl ?: "") }
+    val prefill = remember(id) { if (id == null) ServicePrefill.next.also { ServicePrefill.next = null } else null }
+    var type by remember { mutableStateOf(existing?.type ?: prefill?.type) }
+    var name by remember { mutableStateOf(existing?.name ?: prefill?.type?.label ?: "") }
+    var local by remember { mutableStateOf(existing?.localUrl ?: prefill?.url ?: "") }
     var remote by remember { mutableStateOf(existing?.remoteUrl ?: "") }
     var key by remember { mutableStateOf(existing?.apiKey ?: "") }
     var user by remember { mutableStateOf(existing?.username ?: "") }
