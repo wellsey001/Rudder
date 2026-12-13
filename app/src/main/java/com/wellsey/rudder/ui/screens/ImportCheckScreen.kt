@@ -55,46 +55,46 @@ import com.wellsey.rudder.ui.components.glass
 
 private const val GUIDE = "https://trash-guides.info/File-and-Folder-Structure/How-to-set-up/Unraid/"
 
-private enum class Level { Good, Info, Warn, Bad }
+private enum class CheckLevel { Good, Info, Warn, Bad }
 
 /** One thing the check found, and the fix for it if Rudder can make it. */
-private data class Finding(val level: Level, val title: String, val text: String, val fix: String? = null, val guide: Boolean = false, val run: (suspend (ArrClient) -> Unit)? = null)
+private data class Finding(val level: CheckLevel, val title: String, val text: String, val fix: String? = null, val guide: Boolean = false, val run: (suspend (ArrClient) -> Unit)? = null)
 
 private fun findings(app: String, setup: ImportSetup?, health: List<Pair<String, String>>?): List<Finding> = buildList {
     if (setup == null) {
-        add(Finding(Level.Bad, "Couldn't read $app's settings", "Check $app is reachable from Rudder, then try again."))
+        add(Finding(CheckLevel.Bad, "Couldn't read $app's settings", "Check $app is reachable from Rudder, then try again."))
         return@buildList
     }
     when (setup.hardlinks) {
         false -> add(Finding(
-            Level.Bad, "Hardlinks are off",
+            CheckLevel.Bad, "Hardlinks are off",
             "$app copies every finished download into your library instead of linking it, which can take minutes per file and doubles the space used while seeding.",
             fix = "Turn hardlinks on", run = { it.turnOnHardlinks() },
         ))
-        true -> add(Finding(Level.Good, "Hardlinks are on", "$app links files instead of copying them, when it can."))
+        true -> add(Finding(CheckLevel.Good, "Hardlinks are on", "$app links files instead of copying them, when it can."))
         null -> {}
     }
     if (setup.completedHandling == false) add(Finding(
-        Level.Bad, "Finished downloads aren't imported automatically",
+        CheckLevel.Bad, "Finished downloads aren't imported automatically",
         "$app is set to leave finished downloads where they are. Turn on completed download handling so they move into your library.",
         fix = "Turn it on", run = { it.turnOnCompletedHandling() },
     ))
     when {
-        setup.recent.isEmpty() -> add(Finding(Level.Info, "No recent imports to check", "Once $app imports something, this can tell whether it was moved instantly or copied."))
+        setup.recent.isEmpty() -> add(Finding(CheckLevel.Info, "No recent imports to check", "Once $app imports something, this can tell whether it was moved instantly or copied."))
         setup.separateMounts -> {
             val (from, to) = setup.recent.first { (a, b) -> ImportSetup.topFolder(a) != ImportSetup.topFolder(b) }
             add(Finding(
-                Level.Warn, "Downloads and your library are on separate paths",
+                CheckLevel.Warn, "Downloads and your library are on separate paths",
                 "$app sees downloads in /${ImportSetup.topFolder(from)} and your library in /${ImportSetup.topFolder(to)}. To it they're different drives, so every import is a full copy, which is the usual reason imports are slow or sit at Importing.\n\n" +
                     "The fix (in Unraid, not Rudder): give your download app and $app the same folder, e.g. /mnt/user/data → /data, with downloads in /data/torrents and media in /data/media. Then imports become instant moves.",
                 guide = true,
             ))
         }
-        else -> add(Finding(Level.Good, "Downloads and library share one path", "Imports can be instant moves or hardlinks (seen in /${ImportSetup.topFolder(setup.recent.first().first)})."))
+        else -> add(Finding(CheckLevel.Good, "Downloads and library share one path", "Imports can be instant moves or hardlinks (seen in /${ImportSetup.topFolder(setup.recent.first().first)})."))
     }
-    if (setup.roots.isEmpty()) add(Finding(Level.Bad, "No library folder set", "Add a root folder in $app so it knows where to put imports."))
+    if (setup.roots.isEmpty()) add(Finding(CheckLevel.Bad, "No library folder set", "Add a root folder in $app so it knows where to put imports."))
     health?.forEach { (type, msg) ->
-        add(Finding(if (type.equals("error", true)) Level.Bad else Level.Warn, "$app says", msg))
+        add(Finding(if (type.equals("error", true)) CheckLevel.Bad else CheckLevel.Warn, "$app says", msg))
     }
 }
 
@@ -141,10 +141,10 @@ fun ImportCheckScreen(vm: RudderViewModel, nav: Nav) {
 private fun FindingCard(vm: RudderViewModel, s: ServiceConfig, f: Finding, done: () -> Unit) {
     val ctx = LocalContext.current
     val (icon, tint) = when (f.level) {
-        Level.Good -> Icons.Rounded.CheckCircle to Palette.Green
-        Level.Info -> Icons.Rounded.Info to Palette.Dim
-        Level.Warn -> Icons.Rounded.Warning to Palette.Amber
-        Level.Bad -> Icons.Rounded.ErrorOutline to Palette.Red
+        CheckLevel.Good -> Icons.Rounded.CheckCircle to Palette.Green
+        CheckLevel.Info -> Icons.Rounded.Info to Palette.Dim
+        CheckLevel.Warn -> Icons.Rounded.Warning to Palette.Amber
+        CheckLevel.Bad -> Icons.Rounded.ErrorOutline to Palette.Red
     }
     Column(Modifier.padding(bottom = 10.dp).fillMaxWidth().glass().padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
