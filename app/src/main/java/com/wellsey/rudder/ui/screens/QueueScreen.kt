@@ -1,5 +1,7 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.DriveFileMove
 import com.wellsey.rudder.ui.components.pressLong
 import androidx.compose.material.icons.rounded.Block
 import android.widget.Toast
@@ -106,6 +108,9 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
                 }
             }
             if (queue.isNotEmpty()) Text("Swipe left to remove, right to skip that release and find another.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+            Row(Modifier.padding(bottom = 12.dp)) {
+                SmallAction(Icons.Rounded.HealthAndSafety, "Check my import setup") { nav?.open(Route.ImportCheck) }
+            }
             if (queue.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.QBITTORRENT, "Nothing downloading", "When Sonarr, Radarr or Lidarr start downloading something, you'll see its progress here.")
         }
         items(queue, key = { it.serviceId + it.id }) { q ->
@@ -134,16 +139,40 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
                         Text(Fmt.timeLeft(q.timeLeft).ifBlank { q.status.replaceFirstChar { it.uppercase() } }, color = Palette.Faint, fontSize = 12.sp)
                     }
                     if (q.client.isNotBlank()) Text("via ${q.client}", color = Palette.Faint, fontSize = 12.sp)
-                    q.problem?.let {
-                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Warning, null, tint = Palette.Amber, modifier = Modifier.size(16.dp))
-                            Text(it, color = Palette.Amber, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp))
-                        }
-                    }
-                    if (q.stuck && q.downloadId.isNotBlank()) {
-                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (q.kind != com.wellsey.rudder.data.Kind.MUSIC) com.wellsey.rudder.ui.components.Pill("Fix import", true) { fixing = q }
-                            com.wellsey.rudder.ui.components.Pill("Remove", false) { removing = q }
+                    // What's wrong, in plain words, with the fixes that suit it.
+                    val appName = when (q.kind) { com.wellsey.rudder.data.Kind.TV -> "Sonarr"; com.wellsey.rudder.data.Kind.MUSIC -> "Lidarr"; com.wellsey.rudder.data.Kind.MOVIE -> "Radarr" }
+                    com.wellsey.rudder.data.ImportDoctor.diagnose(q, appName)?.let { d ->
+                        Column(
+                            Modifier.padding(top = 10.dp).fillMaxWidth().glass(fill = (if (q.importing) Palette.Accent else Palette.Amber).copy(alpha = 0.10f)).padding(12.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(if (q.importing) Icons.Rounded.DriveFileMove else Icons.Rounded.Warning, null, tint = if (q.importing) Palette.Accent else Palette.Amber, modifier = Modifier.size(18.dp))
+                                Text(d.headline, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
+                            }
+                            Text(d.why, color = Palette.Dim, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp))
+                            if (q.messages.isNotEmpty() && !q.importing) Text(
+                                "$appName says: " + q.messages.take(2).joinToString(" · "), color = Palette.Faint, fontSize = 12.sp, maxLines = 3,
+                                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)
+                            )
+                            androidx.compose.foundation.layout.FlowRow(
+                                Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                d.fixes.forEachIndexed { i, f ->
+                                    com.wellsey.rudder.ui.components.Pill(f.label, i == 0) {
+                                        when (f) {
+                                            com.wellsey.rudder.data.ImportFix.Retry -> vm.act(q.serviceId, { err -> Toast.makeText(ctx, err ?: "$appName is having another go", Toast.LENGTH_SHORT).show() }, refresh = false) {
+                                                it.retryImport(q)
+                                                kotlinx.coroutines.delay(4000)
+                                                vm.refreshQueue()
+                                            }
+                                            com.wellsey.rudder.data.ImportFix.Manual -> fixing = q
+                                            com.wellsey.rudder.data.ImportFix.Skip -> removeLater(listOf(q), true)
+                                            com.wellsey.rudder.data.ImportFix.Remove -> removing = q
+                                            com.wellsey.rudder.data.ImportFix.Setup -> nav?.open(Route.ImportCheck)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

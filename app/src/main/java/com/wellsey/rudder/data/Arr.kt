@@ -68,11 +68,36 @@ data class QueueItem(
     /** The show or film it belongs to, for its poster. */
     val mediaId: Int = 0,
     val downloadId: String = "",
+    /** Where the finished download sits, as Sonarr/Radarr see it. */
+    val outputPath: String = "",
+    /** Every message Sonarr/Radarr attached to it. */
+    val messages: List<String> = emptyList(),
 ) {
+    /** Finished downloading and being moved into your library right now. */
+    val importing: Boolean get() = status == "importing"
+
     /** Downloaded, but Sonarr or Radarr couldn't import it on its own. */
     val stuck: Boolean
         get() = status in setOf("importPending", "importBlocked", "importFailed", "failedPending") ||
             (problem != null && sizeLeft <= 0L && size > 0L)
+}
+
+data class ImportSetup(
+    /** Null when the setting couldn't be read. */
+    val hardlinks: Boolean?,
+    val completedHandling: Boolean?,
+    val roots: List<String>,
+    /** Recent imports: (where the download was, where it went). */
+    val recent: List<Pair<String, String>>,
+) {
+    /** True when downloads and the library look like different mounts, so every import is a full copy. */
+    val separateMounts: Boolean
+        get() = recent.any { (from, to) -> topFolder(from) != topFolder(to) }
+
+    companion object {
+        /** "/data/torrents/x" → "data"; "D:\\Downloads" → "d:". */
+        fun topFolder(p: String): String = p.replace('\\', '/').trim('/').substringBefore('/').lowercase()
+    }
 }
 
 /** A file Sonarr or Radarr found in a stuck download, and what it thinks it is. */
@@ -273,6 +298,15 @@ class ArrClient(private val s: ServiceConfig) {
                 problem, o.optString("downloadClient"),
                 if (tv) o.optInt("seriesId") else if (music) o.optInt("artistId") else o.optInt("movieId"),
                 o.optString("downloadId"),
+                o.optString("outputPath"),
+                buildList {
+                    o.optString("errorMessage").takeIf { it.isNotBlank() }?.let { add(it) }
+                    if (messages != null) for (i in 0 until messages.length()) {
+                        val m = messages.optJSONObject(i) ?: continue
+                        val list = m.optJSONArray("messages") ?: continue
+                        for (j in 0 until list.length()) list.optString(j).takeIf { it.isNotBlank() }?.let { add(it) }
+                    }
+                }.distinct(),
             )
         }
     }
@@ -301,6 +335,50 @@ class ArrClient(private val s: ServiceConfig) {
     }
 
     // ---- Fixing stuck downloads ----
+
+    /** Asks Sonarr/Radarr/Lidarr to look at a finished download again and import it. */
+    suspend fun retryImport(q: QueueItem) {
+        val name = when { tv -> "DownloadedEpisodesScan"; music -> "DownloadedAlbumsScan"; else -> "DownloadedMoviesScan" }
+        val cmd = JSONObject().put("name", name).put("importMode", "Auto")
+        if (q.outputPath.isNotBlank()) cmd.put("path", q.outputPath)
+        if (q.downloadId.isNotBlank()) cmd.put("downloadClientId", q.downloadId)
+        call("POST", "$api/command", cmd.toString())
+        runCatching { call("POST", "$api/command", JSONObject().put("name", "RefreshMonitoredDownloads").toString()) }
+    }
+
+    /** Sonarr/Radarr's own health warnings, as (warning or error, message). */
+    suspend fun health(): List<Pair<String, String>> {
+        val a = JSONArray(call("GET", "$api/health"))
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { it.optString("type") to it.optString("message") }
+    }
+
+    /** The parts of the setup that decide whether imports are instant moves or slow copies. */
+    suspend fun importSetup(): ImportSetup {
+        val mm = runCatching { JSONObject(call("GET", "$api/config/mediamanagement")) }.getOrNull()
+        val dc = runCatching { JSONObject(call("GET", "$api/config/downloadclient")) }.getOrNull()
+        val roots = runCatching { JSONArray(call("GET", "$api/rootfolder")) }.getOrNull()?.let { a -> (0 until a.length()).map { a.getJSONObject(it).optString("path") } }.orEmpty()
+        // A recent import shows where files came from and where they went.
+        val recent = runCatching {
+            val o = JSONObject(call("GET", "$api/history?page=1&pageSize=10&sortKey=date&sortDirection=descending&eventType=3"))
+            val recs = o.optJSONArray("records") ?: JSONArray()
+            (0 until recs.length()).map { recs.getJSONObject(it).optJSONObject("data") ?: JSONObject() }
+                .map { it.optString("droppedPath") to it.optString("importedPath") }.filter { it.first.isNotBlank() && it.second.isNotBlank() }
+        }.getOrDefault(emptyList())
+        return ImportSetup(
+            hardlinks = mm?.optBoolean("copyUsingHardlinks", true), completedHandling = dc?.optBoolean("enableCompletedDownloadHandling", true),
+            roots = roots, recent = recent,
+        )
+    }
+
+    suspend fun turnOnHardlinks() {
+        val mm = JSONObject(call("GET", "$api/config/mediamanagement")).put("copyUsingHardlinks", true)
+        call("PUT", "$api/config/mediamanagement", mm.toString())
+    }
+
+    suspend fun turnOnCompletedHandling() {
+        val dc = JSONObject(call("GET", "$api/config/downloadclient")).put("enableCompletedDownloadHandling", true)
+        call("PUT", "$api/config/downloadclient", dc.toString())
+    }
 
     suspend fun importCandidates(downloadId: String): List<ImportFile> {
         val a = JSONArray(call("GET", "/api/v3/manualimport?downloadId=$downloadId&filterExistingFiles=false", timeoutMs = 60_000))

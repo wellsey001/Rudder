@@ -66,7 +66,8 @@ object DiskCache {
         list.forEach { q ->
             put(JSONObject().put("s", q.serviceId).put("k", q.kind.name).put("i", q.id).put("t", q.title).put("d", q.detail)
                 .put("pr", q.progress.toDouble()).put("sz", q.size).put("sl", q.sizeLeft).put("tl", q.timeLeft).put("st", q.status)
-                .put("pb", q.problem ?: "").put("c", q.client).put("m", q.mediaId).put("dl", q.downloadId))
+                .put("pb", q.problem ?: "").put("c", q.client).put("m", q.mediaId).put("dl", q.downloadId)
+                .put("op", q.outputPath).put("ms", JSONArray(q.messages)))
         }
     }.toString())
 
@@ -77,7 +78,8 @@ object DiskCache {
             if (ServiceStore.get(o.optString("s")) == null) return@mapNotNull null
             QueueItem(o.optString("s"), Kind.valueOf(o.optString("k")), o.optInt("i"), o.optString("t"), o.optString("d"),
                 o.optDouble("pr").toFloat(), o.optLong("sz"), o.optLong("sl"), o.optString("tl"), o.optString("st"),
-                o.optString("pb").ifBlank { null }, o.optString("c"), o.optInt("m"), o.optString("dl"))
+                o.optString("pb").ifBlank { null }, o.optString("c"), o.optInt("m"), o.optString("dl"),
+                o.optString("op"), o.optJSONArray("ms")?.let { m -> (0 until m.length()).map { m.optString(it) } }.orEmpty())
         }
     }
 

@@ -37,8 +37,65 @@ object ServerAlerts {
     fun setProblems(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("problems", on).apply()
     fun stuckEnabled(ctx: Context) = prefs(ctx).getBoolean("stuck", true)
     fun setStuck(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("stuck", on).apply()
+    fun autoFixEnabled(ctx: Context) = prefs(ctx).getBoolean("autofix", true)
+    fun setAutoFix(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("autofix", on).apply()
     fun watchingEnabled(ctx: Context) = prefs(ctx).getBoolean("watching", false)
     fun setWatching(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("watching", on).apply()
+
+    /**
+     * Looks after stuck imports on its own:
+     * - a download waiting to import gets one retry
+     * - if that didn't help and it has no usable file (or failed), it's skipped so a new copy is found
+     * - anything moving into the library for over 45 minutes gets a heads-up
+     * Each step is done once per download and told as a notification.
+     */
+    private suspend fun autoFix(ctx: Context, services: List<com.wellsey.rudder.data.ServiceConfig>) {
+        val p = prefs(ctx)
+        val notes = p.getStringSet("fixnotes", emptySet())!!.toMutableSet()
+        val seen = HashSet<String>()
+        val nowMs = System.currentTimeMillis()
+        services.filter { it.type.isArr || it.type == ServiceType.LIDARR }.forEach { s ->
+            val c = ArrClient(s)
+            val app = s.type.label
+            val queue = runCatching { c.queue() }.getOrNull() ?: return@forEach
+            queue.forEach { q ->
+                val id = "${s.id}:${q.downloadId.ifBlank { q.id.toString() }}"
+                seen += id
+                fun note(step: String) = notes.firstOrNull { it.startsWith("$step|$id|") }
+                fun mark(step: String) = notes.add("$step|$id|$nowMs")
+                fun at(step: String) = note(step)?.substringAfterLast('|')?.toLongOrNull()
+                val d = com.wellsey.rudder.data.ImportDoctor.diagnose(q, app) ?: return@forEach
+                val tab = if (s.type == ServiceType.LIDARR) "Music" else "Downloads"
+                when {
+                    q.importing -> {
+                        if (note("importing") == null) mark("importing")
+                        val since = at("importing") ?: nowMs
+                        if (nowMs - since > 45 * 60_000 && note("slow") == null) {
+                            mark("slow")
+                            post(ctx, s.type, "${q.title} is taking a long time to import", listOf(
+                                "$app has been moving it into your library for 45 minutes. Downloads > Check my import setup shows why."
+                            ), tab, "slow:$id")
+                        }
+                    }
+                    q.stuck && com.wellsey.rudder.data.ImportFix.Retry in d.fixes && note("retry") == null -> {
+                        if (runCatching { c.retryImport(q) }.isSuccess) {
+                            mark("retry")
+                            post(ctx, s.type, "Retried importing ${q.title}", listOf("${d.headline}. $app is having another go."), tab, "retry:$id")
+                        }
+                    }
+                    q.stuck && (d.headline.startsWith("No usable") || d.headline.startsWith("The download failed")) &&
+                        (at("retry") ?: 0L).let { it == 0L || nowMs - it > 30 * 60_000 } && note("skip") == null -> {
+                        if (runCatching { c.removeFromQueue(q.id, blocklist = true) }.isSuccess) {
+                            mark("skip")
+                            post(ctx, s.type, "Looking for another copy of ${q.title}", listOf("${d.headline}, so $app skipped that release and is searching again."), tab, "skip:$id")
+                        }
+                    }
+                }
+            }
+        }
+        // Forget downloads that have gone, keep the rest.
+        p.edit().putStringSet("fixnotes", notes.filter { it.split('|').getOrNull(1) in seen }.toSet()).apply()
+    }
 
     fun createChannel(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -84,6 +141,8 @@ object ServerAlerts {
                 )
             }
         }
+
+        if (autoFixEnabled(ctx)) autoFix(ctx, services)
 
         if (stuckEnabled(ctx)) {
             services.filter { it.type.isArr || it.type == ServiceType.LIDARR }.forEach { s ->

@@ -218,6 +218,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 var problems by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.problemsEnabled(ctx)) }
                 var stuck by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.stuckEnabled(ctx)) }
                 var watching by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.watchingEnabled(ctx)) }
+                var autoFix by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.autoFixEnabled(ctx)) }
                 Spacer(Modifier.height(10.dp))
                 ToggleRow(
                     "Downloads that need a hand",
@@ -226,6 +227,15 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 ) {
                     stuck = it
                     com.wellsey.rudder.notify.ServerAlerts.setStuck(ctx, it)
+                }
+                Spacer(Modifier.height(10.dp))
+                ToggleRow(
+                    "Fix stuck imports for me",
+                    if (hasArr) "Retries a stuck import once, finds another copy if there's no usable file, and tells you about imports that take too long" else "Add Sonarr or Radarr to use this",
+                    autoFix && hasArr, hasArr
+                ) {
+                    autoFix = it
+                    com.wellsey.rudder.notify.ServerAlerts.setAutoFix(ctx, it)
                 }
                 Spacer(Modifier.height(10.dp))
                 ToggleRow(
