@@ -51,6 +51,7 @@ import com.wellsey.rudder.ui.components.glass
 import com.wellsey.rudder.util.Fmt
 import kotlinx.coroutines.delay
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
     val ctx = LocalContext.current
