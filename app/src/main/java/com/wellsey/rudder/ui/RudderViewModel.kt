@@ -179,6 +179,32 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Refreshes just what one service's tablet tile shows (each tile has its own timer). */
+    suspend fun refreshService(s: ServiceConfig) {
+        if (!s.type.ready) return
+        val st = statusOf(s)
+        _status.value = _status.value + (s.id to st)
+        if (!st.online) return
+        when (s.type) {
+            ServiceType.SONARR, ServiceType.RADARR -> {
+                val c = ArrClient(s)
+                runCatching { c.library() }.onSuccess { l -> _library.value = _library.value.filter { it.serviceId != s.id } + l }
+                runCatching { c.calendar() }.onSuccess { l -> _calendar.value = (_calendar.value.filter { it.serviceId != s.id } + l).sortedBy { it.date } }
+                runCatching { c.queue() }.onSuccess { l -> _queue.value = _queue.value.filter { it.serviceId != s.id } + l }
+            }
+            ServiceType.LIDARR -> refreshMusic()
+            ServiceType.SEERR -> refreshRequests()
+            ServiceType.QBITTORRENT, ServiceType.TRANSMISSION, ServiceType.DELUGE -> refreshTorrents()
+            ServiceType.SABNZBD, ServiceType.NZBGET -> refreshUsenet()
+            ServiceType.PROWLARR -> refreshIndexers()
+            ServiceType.JELLYFIN -> refreshJellyfin(sessionsOnly = true)
+            ServiceType.JELLYSTAT, ServiceType.UNRAID -> refreshServer()
+            else -> if (s.type in com.wellsey.rudder.data.Summaries.types) {
+                runCatching { com.wellsey.rudder.data.Summaries.of(s) }.getOrNull()?.let { v -> _summaries.value = _summaries.value + (s.id to v) }
+            }
+        }
+    }
+
     private val _update = MutableStateFlow<Updates.Release?>(null)
     /** A newer Rudder on GitHub, if there is one. */
     val update: StateFlow<Updates.Release?> = _update

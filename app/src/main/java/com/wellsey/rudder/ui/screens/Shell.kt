@@ -301,7 +301,7 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                             com.wellsey.rudder.ui.components.LocalPageHint provides hintFor(t)?.let { com.wellsey.rudder.ui.components.PageHint(t.name, it) }) {
                             TabFrame(vm, t) {
                                 when (t) {
-                                    Tab.Home -> HomeScreen(vm, nav)
+                                    Tab.Home -> if (tabletLayout()) TabletHome(vm, nav) else HomeScreen(vm, nav)
                                     Tab.ServerHub -> ServerHub(vm, nav)
                                     Tab.Shows -> LibraryScreen(vm, nav, Kind.TV)
                                     Tab.Films -> LibraryScreen(vm, nav, Kind.MOVIE)
@@ -426,5 +426,17 @@ private fun TabFrame(vm: RudderViewModel, t: Tab, content: @Composable () -> Uni
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = loading, onRefresh = { com.wellsey.rudder.ui.components.Buzz.ok(); vm.refreshAll() }, modifier = Modifier.fillMaxSize()) {
             content()
         }
+    }
+}
+
+
+/** Whether Home uses the tablet grid: your choice in Settings, or automatically on a tablet-sized screen. */
+@Composable
+fun tabletLayout(): Boolean {
+    val mode by com.wellsey.rudder.ui.components.TabletPrefs.mode.collectAsState()
+    return when (mode) {
+        "on" -> true
+        "off" -> false
+        else -> androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
     }
 }

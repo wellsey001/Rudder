@@ -343,6 +343,8 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
 
         if (stab == STab.Look) item { SectionHeader("Security") }
         if (stab == STab.Look) item { LockCard() }
+        if (stab == STab.Look) item { SectionHeader("Tablet and screen") }
+        if (stab == STab.Look) item { ScreenSettings() }
 
         if (stab == STab.About) item { SectionHeader("Backup") }
         if (stab == STab.About) item { BackupCard() }
@@ -1025,3 +1027,40 @@ enum class STab(val label: String, val blurb: String) {
 
 /** Remembers the last Settings tab while the app's open. */
 object SettingsTab { var last = STab.Services }
+
+
+/** Tablet layout, keeping the screen on, and dimming it overnight. */
+@Composable
+private fun ScreenSettings() {
+    val T = com.wellsey.rudder.ui.components.TabletPrefs
+    val mode by T.mode.collectAsState()
+    val keep by T.keepOn.collectAsState()
+    val dim by T.dim.collectAsState()
+    val from by T.dimFrom.collectAsState()
+    val to by T.dimTo.collectAsState()
+    fun hour(h: Int) = when { h == 0 -> "Midnight"; h == 12 -> "Noon"; h < 12 -> "${h}am"; else -> "${h - 12}pm" }
+    Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+        Text("Tablet layout", color = Palette.Text, fontWeight = FontWeight.SemiBold)
+        Text("A full-screen grid of service tiles on Home, each refreshing on its own timer.", color = Palette.Dim, fontSize = 13.sp)
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("auto" to "On tablets", "on" to "Always", "off" to "Never").forEach { (v, l) -> Pill(l, mode == v) { T.setMode(v) } }
+        }
+        Text("Keep the screen on", color = Palette.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
+        Text("Only while Rudder is open. Handy for a tablet on a stand.", color = Palette.Dim, fontSize = 13.sp)
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("never" to "Never", "charging" to "While charging", "always" to "Always").forEach { (v, l) -> Pill(l, keep == v) { T.setKeepOn(v) } }
+        }
+        Spacer(Modifier.height(14.dp))
+        ToggleRow("Dim at night", "Turns the brightness right down between the times below, while Rudder is open", dim, true) { T.setDim(it) }
+        if (dim) {
+            Text("From", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.padding(top = 4.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(20, 21, 22, 23, 0, 1).forEach { h -> Pill(hour(h), from == h) { T.setDimFrom(h) } }
+            }
+            Text("Until", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+            Row(Modifier.padding(top = 4.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(5, 6, 7, 8, 9).forEach { h -> Pill(hour(h), to == h) { T.setDimTo(h) } }
+            }
+        }
+    }
+}

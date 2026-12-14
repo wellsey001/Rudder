@@ -205,11 +205,11 @@ object HomeCards {
     }
 }
 
-private data class Card(val big: String, val label: String, val line: String, val bad: Boolean = false, val warn: Boolean = false)
+internal data class Card(val big: String, val label: String, val line: String, val bad: Boolean = false, val warn: Boolean = false)
 
 /** The useful bit about each service, worked out from what Rudder already has. */
 @Composable
-private fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
+internal fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
     val status by vm.status.collectAsState()
     val library by vm.library.collectAsState()
     val calendar by vm.calendar.collectAsState()

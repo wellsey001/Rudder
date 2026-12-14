@@ -29,6 +29,7 @@ class RudderApp : Application(), coil.ImageLoaderFactory {
         com.wellsey.rudder.ui.components.ViewPrefs.init(this)
         com.wellsey.rudder.ui.components.Buzz.init(this)
         com.wellsey.rudder.data.DiskCache.init(this)
+        com.wellsey.rudder.ui.components.TabletPrefs.init(this)
         com.wellsey.rudder.data.Problems.init(this)
         Looks.init(this)
         com.wellsey.rudder.ui.screens.TabPrefs.init(this)

@@ -44,6 +44,7 @@ class MainActivity : FragmentActivity() {
                 val locked by AppLock.locked.collectAsState()
                 val lockOn by AppLock.enabled.collectAsState()
                 Shell(vm, openTab)
+                com.wellsey.rudder.ui.components.ScreenKeeper()
                 if (locked) {
                     LockScreen { AppLock.unlock(this) }
                     LaunchedEffect(Unit) { AppLock.unlock(this@MainActivity) }
