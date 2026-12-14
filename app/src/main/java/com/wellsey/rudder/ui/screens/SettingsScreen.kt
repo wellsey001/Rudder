@@ -858,7 +858,10 @@ private fun TidySettings(nav: Nav, hasArr: Boolean, hasServer: Boolean, hasSeerr
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val T = com.wellsey.rudder.notify.Tidy
     val ok = hasArr && hasServer
-    var on by remember { mutableStateOf(T.enabled(ctx)) }
+    var on by remember { mutableStateOf(T.afterWatching(ctx)) }
+    var idle by remember { mutableStateOf(T.unwatched(ctx)) }
+    var idleDays by remember { mutableStateOf(T.unwatchedDays(ctx)) }
+    var customIdle by remember { mutableStateOf(false) }
     var days by remember { mutableStateOf(T.days(ctx)) }
     var films by remember { mutableStateOf(T.films(ctx)) }
     var shows by remember { mutableStateOf(T.shows(ctx)) }
@@ -877,32 +880,54 @@ private fun TidySettings(nav: Nav, hasArr: Boolean, hasServer: Boolean, hasSeerr
         on = it
         T.setEnabled(ctx, it)
     }
-    if (!(on && ok)) return
-    Column(Modifier.padding(start = 4.dp, top = 6.dp)) {
+    if (on && ok) Column(Modifier.padding(start = 4.dp, top = 6.dp)) {
         Text("Delete after", color = Palette.Dim, fontSize = 13.sp)
         Row(Modifier.padding(top = 4.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(7, 14, 30, 60, 90).forEach { d -> Pill("$d days", days == d) { days = d; T.setDays(ctx, d) } }
             Pill(if (days !in listOf(7, 14, 30, 60, 90)) "$days days" else "Custom…", days !in listOf(7, 14, 30, 60, 90)) { custom = true }
         }
-        Text("Warn me", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+    }
+    Spacer(Modifier.height(10.dp))
+    val idleOk = ok && hasSeerr
+    ToggleRow(
+        "Tidy up requests nobody watches",
+        if (idleOk) "Deletes Seerr requests that haven't been started a while after they arrived. Anything someone's begun is left alone"
+        else "Needs Seerr, Sonarr or Radarr, plus Jellyfin, Emby or Plex",
+        idle && idleOk, idleOk
+    ) {
+        idle = it
+        T.setUnwatched(ctx, it)
+    }
+    if (idle && idleOk) Column(Modifier.padding(start = 4.dp, top = 6.dp)) {
+        Text("If not watched within", color = Palette.Dim, fontSize = 13.sp)
+        val choices = listOf(30 to "1 month", 60 to "2 months", 90 to "3 months", 180 to "6 months", 365 to "A year")
+        Row(Modifier.padding(top = 4.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            choices.forEach { (d, label) -> Pill(label, idleDays == d) { idleDays = d; T.setUnwatchedDays(ctx, d) } }
+            val customOn = idleDays !in choices.map { it.first }
+            Pill(if (customOn) "$idleDays days" else "Custom…", customOn) { customIdle = true }
+        }
+    }
+    if (!((on && ok) || (idle && idleOk))) return
+    Column(Modifier.padding(start = 4.dp, top = 10.dp)) {
+        Text("Warn me", color = Palette.Dim, fontSize = 13.sp)
         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1 to "A day before", 3 to "3 days before", 7 to "A week before").forEach { (d, label) -> Pill(label, warn == d) { warn = d; T.setWarnDays(ctx, d) } }
         }
     }
     Spacer(Modifier.height(10.dp))
-    ToggleRow("Films", "Once a film's been watched", films, true) { films = it; T.setFilms(ctx, it) }
+    ToggleRow("Films", "Include films", films, true) { films = it; T.setFilms(ctx, it) }
     Spacer(Modifier.height(10.dp))
-    ToggleRow("Shows", "Once every episode's been watched", shows, true) { shows = it; T.setShows(ctx, it) }
+    ToggleRow("Shows", "Include shows (for the watched rule, every episode has to have been watched)", shows, true) { shows = it; T.setShows(ctx, it) }
     Spacer(Modifier.height(10.dp))
     ToggleRow(
         "Only Seerr requests",
-        if (hasSeerr) "Leave alone anything that wasn't asked for through Seerr" else "Add Seerr to use this. Until then, everything counts",
+        if (hasSeerr) "For the watched rule: leave alone anything that wasn't asked for through Seerr" else "Add Seerr to use this. Until then, everything counts",
         seerrOnly && hasSeerr, hasSeerr
     ) { seerrOnly = it; T.setSeerrOnly(ctx, it) }
     Spacer(Modifier.height(10.dp))
     ToggleRow(
         "Wait for the person who asked",
-        "Only once whoever requested it has watched it (on Jellyfin or Emby, matched by name). On Plex, or if no name matches, anyone watching counts",
+        "It's whoever requested it who has to watch it (or, for unwatched requests, start it). Works on Jellyfin and Emby, matched by name. On Plex, or if no name matches, anyone counts",
         requester && hasSeerr, hasSeerr
     ) { requester = it; T.setRequester(ctx, it) }
     Spacer(Modifier.height(10.dp))
@@ -915,6 +940,27 @@ private fun TidySettings(nav: Nav, hasArr: Boolean, hasServer: Boolean, hasSeerr
     ) { clear = it; T.setClearSeerr(ctx, it) }
     Row(Modifier.padding(top = 6.dp)) {
         TextButton(onClick = { FreeSpacePick.view = "Tidy-up"; nav.open(Route.FreeSpace) }) { Text("See what would go") }
+    }
+
+    if (customIdle) {
+        var text by remember { mutableStateOf(idleDays.toString()) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { customIdle = false },
+            title = { Text("Delete if not watched within") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    text, { v -> text = v.filter { it.isDigit() }.take(4) }, singleLine = true, suffix = { Text("days") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    text.toIntOrNull()?.coerceIn(1, 3650)?.let { idleDays = it; T.setUnwatchedDays(ctx, it) }
+                    customIdle = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { customIdle = false }) { Text("Cancel") } }
+        )
     }
 
     if (custom) {

@@ -96,7 +96,7 @@ class JellyfinClient(private val s: ServiceConfig) {
     }
 
     /** One person on this server: what they've fully watched (and when) and what they've favourited. */
-    data class UserWatch(val name: String, val watched: Map<String, Instant?>, val favourites: Set<String>)
+    data class UserWatch(val name: String, val watched: Map<String, Instant?>, val favourites: Set<String>, val started: Set<String> = emptySet())
 
     private fun keysOf(o: JSONObject): List<String> = buildList {
         val ids = o.optJSONObject("ProviderIds")
@@ -106,7 +106,7 @@ class JellyfinClient(private val s: ServiceConfig) {
     }
 
     private suspend fun itemsFor(uid: String, filter: String): List<JSONObject> {
-        val a = JSONObject(call("GET", "/Users/$uid/Items?$filter&Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProviderIds,ProductionYear&EnableImages=false"))
+        val a = JSONObject(call("GET", "/Users/$uid/Items?$filter&Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProviderIds,ProductionYear,RecursiveItemCount&EnableImages=false"))
             .optJSONArray("Items") ?: return emptyList()
         return (0 until a.length()).map { a.getJSONObject(it) }
     }
@@ -118,13 +118,22 @@ class JellyfinClient(private val s: ServiceConfig) {
             async {
                 val uid = u.optString("Id")
                 val watched = HashMap<String, Instant?>()
-                itemsFor(uid, "IsPlayed=true").forEach { o ->
-                    val last = o.optJSONObject("UserData")?.optString("LastPlayedDate")?.takeIf { it.isNotBlank() && it != "null" }
+                val started = HashSet<String>()
+                // Everything once: fully played counts as watched; any play at all counts as started.
+                itemsFor(uid, "").forEach { o ->
+                    val ud = o.optJSONObject("UserData")
+                    val last = ud?.optString("LastPlayedDate")?.takeIf { it.isNotBlank() && it != "null" }
                         ?.let { runCatching { Instant.parse(it.replace(Regex("(\\.\\d{3})\\d+"), "$1")) }.getOrNull() }
-                    keysOf(o).forEach { k -> watched[k] = last }
+                    val played = ud?.optBoolean("Played") == true
+                    val begun = played || last != null || (ud?.optLong("PlaybackPositionTicks") ?: 0) > 0 || (ud?.optDouble("PlayedPercentage", 0.0) ?: 0.0) > 0 ||
+                        (ud != null && ud.has("UnplayedItemCount") && o.optInt("RecursiveItemCount") > 0 && ud.optInt("UnplayedItemCount") < o.optInt("RecursiveItemCount"))
+                    keysOf(o).forEach { k ->
+                        if (played) watched[k] = last
+                        if (begun) started += k
+                    }
                 }
                 val favs = runCatching { itemsFor(uid, "IsFavorite=true") }.getOrDefault(emptyList()).flatMap(::keysOf).toSet()
-                UserWatch(u.optString("Name"), watched, favs)
+                UserWatch(u.optString("Name"), watched, favs, started)
             }
         }.awaitAll()
     }

@@ -258,27 +258,36 @@ class PlexClient(s: ServiceConfig) : BaseClient(s) {
     }
 
     /** Watched films and fully watched shows, keyed like [JellyfinClient.watched]. */
-    suspend fun watched(): Map<String, java.time.Instant?> {
+    suspend fun watched(): Map<String, java.time.Instant?> = activity().first
+
+    /** What's been fully watched (and when), and everything anyone has at least started. */
+    suspend fun activity(): Pair<Map<String, java.time.Instant?>, Set<String>> {
         val out = HashMap<String, java.time.Instant?>()
+        val started = HashSet<String>()
         val dirs = meta(get("/library/sections")).optJSONArray("Directory").objs().filter { it.s("type") == "movie" || it.s("type") == "show" }
         for (d in dirs) {
             val items = meta(get("/library/sections/${d.s("key")}/all?includeGuids=1")).optJSONArray("Metadata").objs()
             for (o in items) {
                 val seen = if (d.s("type") == "movie") o.optInt("viewCount") > 0
                 else o.optInt("leafCount") > 0 && o.optInt("viewedLeafCount") >= o.optInt("leafCount")
-                if (!seen) continue
+                val begun = seen || o.optLong("viewOffset") > 0 || o.optInt("viewedLeafCount") > 0 || o.optLong("lastViewedAt") > 0
+                if (!begun) continue
                 val last = o.optLong("lastViewedAt").takeIf { it > 0 }?.let { java.time.Instant.ofEpochSecond(it) }
-                o.optJSONArray("Guid").objs().forEach { g ->
-                    val id = g.s("id")
-                    when {
-                        id.startsWith("tmdb://") -> out["tmdb:${id.removePrefix("tmdb://")}"] = last
-                        id.startsWith("tvdb://") -> out["tvdb:${id.removePrefix("tvdb://")}"] = last
+                val keys = buildList {
+                    o.optJSONArray("Guid").objs().forEach { g ->
+                        val id = g.s("id")
+                        when {
+                            id.startsWith("tmdb://") -> add("tmdb:${id.removePrefix("tmdb://")}")
+                            id.startsWith("tvdb://") -> add("tvdb:${id.removePrefix("tvdb://")}")
+                        }
                     }
+                    add("title:${o.s("title").lowercase()}|${o.optInt("year")}")
                 }
-                out["title:${o.s("title").lowercase()}|${o.optInt("year")}"] = last
+                started += keys
+                if (seen) keys.forEach { out[it] = last }
             }
         }
-        return out
+        return out to started
     }
 
     suspend fun scan(sections: List<PlexSection>) {

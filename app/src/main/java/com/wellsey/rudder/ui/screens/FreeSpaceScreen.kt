@@ -78,7 +78,7 @@ fun FreeSpaceScreen(vm: RudderViewModel, nav: Nav) {
                     val hrs = (at - System.currentTimeMillis()) / 3_600_000
                     when { hrs <= 0 -> "goes at the next check"; hrs < 24 -> "goes in ${hrs}h"; else -> "goes in ${hrs / 24} days" }
                 } ?: "you'll be warned first"
-                SpaceItem(c.media, listOfNotNull(c.requesters.firstOrNull()?.let { "asked for by $it" }, due).joinToString(" · "), c.lastWatched)
+                SpaceItem(c.media, listOfNotNull(c.reason.replaceFirstChar { it.uppercase() }, c.requesters.firstOrNull()?.let { "asked for by $it" }, due).joinToString(" · "), c.lastWatched)
             }
         }.getOrDefault(emptyList())
     }

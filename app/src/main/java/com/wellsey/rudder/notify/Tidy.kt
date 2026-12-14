@@ -38,8 +38,16 @@ object Tidy {
     private const val DAY = 24 * 60 * 60 * 1000L
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("tidy", Context.MODE_PRIVATE)
 
-    fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", false)
+    /** Whether any tidy-up rule is on. */
+    fun enabled(ctx: Context) = afterWatching(ctx) || unwatched(ctx)
+    /** Rule 1: delete a while after it's been watched. */
+    fun afterWatching(ctx: Context) = prefs(ctx).getBoolean("on", false)
     fun setEnabled(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("on", on).putLong("last", 0).apply()
+    /** Rule 2: delete Seerr requests nobody has started watching after a while. */
+    fun unwatched(ctx: Context) = prefs(ctx).getBoolean("unwatched", false)
+    fun setUnwatched(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("unwatched", on).putLong("last", 0).apply()
+    fun unwatchedDays(ctx: Context) = prefs(ctx).getInt("unwatchedDays", 90)
+    fun setUnwatchedDays(ctx: Context, d: Int) = prefs(ctx).edit().putInt("unwatchedDays", d).putLong("last", 0).apply()
     fun days(ctx: Context) = prefs(ctx).getInt("days", 30)
     fun setDays(ctx: Context, d: Int) = prefs(ctx).edit().putInt("days", d).putLong("last", 0).apply()
     fun shows(ctx: Context) = prefs(ctx).getBoolean("shows", true)
@@ -82,7 +90,17 @@ object Tidy {
     fun dueAt(ctx: Context, key: String): Long? = pending(ctx)[key]
 
     /** Something the rules would delete, and why. */
-    data class Candidate(val media: Media, val lastWatched: Instant, val requesters: Set<String>, val seerr: Pair<String, Int>?, val dueAt: Long?)
+    data class Candidate(
+        val media: Media,
+        /** When it was last watched (null for the unwatched rule). */
+        val lastWatched: Instant?,
+        /** Why it's going, in a few words. */
+        val reason: String,
+        val requesters: Set<String>,
+        val seerr: Pair<String, Int>?,
+        val dueAt: Long?,
+        val since: Instant,
+    )
 
     /** What the rules would tidy away right now (used by the background check and the preview). */
     suspend fun candidates(ctx: Context): List<Candidate> = coroutineScope {
@@ -90,7 +108,7 @@ object Tidy {
         val servers = services.filter { it.type == ServiceType.JELLYFIN || it.type == ServiceType.EMBY || it.type == ServiceType.PLEX }
         val people = servers.filter { it.type != ServiceType.PLEX }
             .map { s -> async { runCatching { JellyfinClient(s).everyone() }.getOrDefault(emptyList()) } }
-        val plex = servers.filter { it.type == ServiceType.PLEX }.map { s -> async { runCatching { PlexClient(s).watched() }.getOrDefault(emptyMap()) } }
+        val plex = servers.filter { it.type == ServiceType.PLEX }.map { s -> async { runCatching { PlexClient(s).activity() }.getOrDefault(emptyMap<String, Instant?>() to emptySet()) } }
         val seerrs = services.filter { it.type == ServiceType.SEERR }
             .map { s -> async { s.id to runCatching { SeerrClient(s).asked() }.getOrDefault(emptyList()) } }
         val arrs = services.filter { (films(ctx) && it.type == ServiceType.RADARR) || (shows(ctx) && it.type == ServiceType.SONARR) }
@@ -100,12 +118,15 @@ object Tidy {
         val anyone = HashMap<String, Instant?>()
         fun merge(m: Map<String, Instant?>) = m.forEach { (k, v) -> val c = anyone[k]; anyone[k] = if (c == null || (v != null && v.isAfter(c))) v else c }
         users.forEach { merge(it.watched) }
-        plex.awaitAll().forEach(::merge)
+        val plexDone = plex.awaitAll()
+        plexDone.forEach { merge(it.first) }
+        val anyoneStarted = users.flatMap { it.started }.toSet() + plexDone.flatMap { it.second } + anyone.keys
         val favs = if (favourites(ctx)) users.flatMap { it.favourites }.toSet() else emptySet()
         val asked = seerrs.awaitAll()
         val library = arrs.awaitAll().flatten()
 
         val cutoff = Instant.now().minus(Duration.ofDays(days(ctx).toLong()))
+        val unwatchedCutoff = Instant.now().minus(Duration.ofDays(unwatchedDays(ctx).toLong()))
         val kept = kept(ctx)
         val pending = pending(ctx)
         library.mapNotNull { m ->
@@ -123,16 +144,32 @@ object Tidy {
             val req = asked.firstNotNullOfOrNull { (sid, list) ->
                 list.firstOrNull { a -> a.tv == tv && ((a.tmdbId > 0 && a.tmdbId == tmdb) || (tv && a.tvdbId > 0 && a.tvdbId == tvdb)) }?.let { sid to it }
             }
-            if (seerrOnly(ctx) && req == null) return@mapNotNull null
             val names = req?.second?.requesters.orEmpty()
             // If the person who asked is on Jellyfin/Emby, it's their viewing that counts.
             val theirs = if (requester(ctx) && names.isNotEmpty()) users.filter { it.name.lowercase() in names } else emptyList()
-            val last: Instant? = if (theirs.isNotEmpty()) {
-                theirs.mapNotNull { u -> keys.firstOrNull { it in u.watched }?.let { u.watched[it] ?: Instant.EPOCH } }.maxOrNull()
-            } else keys.firstOrNull { it in anyone }?.let { anyone[it] ?: Instant.EPOCH }
-            if (last == null || last == Instant.EPOCH || !last.isBefore(cutoff)) return@mapNotNull null
-            Candidate(m, last, names, req?.let { it.first to it.second.mediaId }, pending[m.key])
-        }.sortedBy { it.lastWatched }
+            val seerrRef = req?.let { it.first to it.second.mediaId }
+
+            // Rule 1: watched all the way through, a while ago.
+            if (afterWatching(ctx) && (!seerrOnly(ctx) || req != null)) {
+                val last: Instant? = if (theirs.isNotEmpty()) {
+                    theirs.mapNotNull { u -> keys.firstOrNull { it in u.watched }?.let { u.watched[it] ?: Instant.EPOCH } }.maxOrNull()
+                } else keys.firstOrNull { it in anyone }?.let { anyone[it] ?: Instant.EPOCH }
+                if (last != null && last != Instant.EPOCH && last.isBefore(cutoff)) {
+                    return@mapNotNull Candidate(m, last, "watched over ${days(ctx)} days ago", names, seerrRef, pending[m.key], last)
+                }
+            }
+
+            // Rule 2: asked for through Seerr, but nobody (or not the person who asked) has started it.
+            if (unwatched(ctx) && req != null) {
+                val arrived = m.raw.optJSONObject("movieFile")?.optString("dateAdded")?.let { ArrClient.parseInstant(it) }
+                    ?: ArrClient.parseInstant(m.added) ?: return@mapNotNull null
+                val begun = if (theirs.isNotEmpty()) theirs.any { u -> keys.any { it in u.started || it in u.watched } } else keys.any { it in anyoneStarted }
+                if (!begun && arrived.isBefore(unwatchedCutoff)) {
+                    return@mapNotNull Candidate(m, null, "not watched in ${unwatchedDays(ctx)} days", names, seerrRef, pending[m.key], arrived)
+                }
+            }
+            null
+        }.sortedBy { it.since }
     }
 
     suspend fun check(ctx: Context) {
@@ -155,7 +192,7 @@ object Tidy {
             when {
                 at == null -> {
                     pending[key] = now + warnDays(ctx) * DAY
-                    warn(ctx, m)
+                    warn(ctx, m, c.reason)
                 }
                 now >= at -> {
                     val s = ServiceStore.get(m.serviceId) ?: continue
@@ -178,7 +215,7 @@ object Tidy {
         )
     }
 
-    private fun warn(ctx: Context, m: Media) {
+    private fun warn(ctx: Context, m: Media, reason: String) {
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val tag = "tidy:${m.key}"
         val keep = PendingIntent.getBroadcast(
@@ -197,8 +234,8 @@ object Tidy {
             .setColor(type.colour.toInt())
             .setLargeIcon(MascotIcon.bitmap(ctx, type))
             .setContentTitle(if (warnDays(ctx) == 1) "Deleting ${m.title} tomorrow" else "Deleting ${m.title} in ${warnDays(ctx)} days")
-            .setContentText("Watched over ${days(ctx)} days ago · frees ${Fmt.bytes(m.sizeOnDisk)}. Tap Keep to hang on to it.")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("Watched over ${days(ctx)} days ago · frees ${Fmt.bytes(m.sizeOnDisk)}. Tap Keep to hang on to it."))
+            .setContentText("${reason.replaceFirstChar { it.uppercase() }} · frees ${Fmt.bytes(m.sizeOnDisk)}. Tap Keep to hang on to it.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("${reason.replaceFirstChar { it.uppercase() }} · frees ${Fmt.bytes(m.sizeOnDisk)}. Tap Keep to hang on to it."))
             .addAction(0, "Keep", keep)
             .setContentIntent(open)
             .setAutoCancel(true)
