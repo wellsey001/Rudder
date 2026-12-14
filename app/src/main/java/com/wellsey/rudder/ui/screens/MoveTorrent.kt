@@ -59,6 +59,7 @@ private fun join(a: String, b: String): String = a.trimEnd('/') + "/" + b.trim('
 @Composable
 fun MoveTorrentSheet(vm: RudderViewModel, list: List<Torrent>, onDone: (String?) -> Unit, onClose: () -> Unit) {
     val t = list.first()
+    val torrents = list
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var recent by remember { mutableStateOf(MoveSpots.recent(ctx)) }
     var starred by remember { mutableStateOf(MoveSpots.starred(ctx)) }
@@ -147,7 +148,7 @@ fun MoveTorrentSheet(vm: RudderViewModel, list: List<Torrent>, onDone: (String?)
         Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onClose) { Text("Cancel") }
             Row(Modifier.weight(1f)) {}
-            val same = list.all { path.trimEnd('/') == it.savePath.trimEnd('/') }
+            val same = torrents.all { path.trimEnd('/') == it.savePath.trimEnd('/') }
             Row(
                 Modifier.press(enabled = !same && path != "/") { confirm = true }
                     .then(if (!same && path != "/") Modifier.glass(androidx.compose.foundation.shape.RoundedCornerShape(50), Palette.Accent.copy(alpha = 0.35f)) else Modifier.glass(androidx.compose.foundation.shape.RoundedCornerShape(50)))
