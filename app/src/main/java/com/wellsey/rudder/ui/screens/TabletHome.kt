@@ -77,6 +77,7 @@ import com.wellsey.rudder.data.ServiceConfig
 import com.wellsey.rudder.data.ServiceType
 import com.wellsey.rudder.ui.RudderViewModel
 import com.wellsey.rudder.ui.components.LocalOpenSearch
+import com.wellsey.rudder.ui.components.Move
 import com.wellsey.rudder.ui.components.Palette
 import com.wellsey.rudder.ui.components.Poster
 import com.wellsey.rudder.ui.components.TabletPrefs
@@ -495,7 +496,6 @@ private fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: I
     var seenTaps by remember { mutableIntStateOf(0) }
     val rnd = remember(seed) { kotlin.random.Random(seed) }
     val watcher = t == ServiceType.JELLYFIN || t == ServiceType.PLEX || t == ServiceType.EMBY || t == ServiceType.TAUTULLI || t == ServiceType.JELLYSTAT
-    val M = com.wellsey.rudder.ui.components.Move
 
     suspend fun play(m: com.wellsey.rudder.ui.components.Move, times: Int = 1) {
         move = m
@@ -509,20 +509,20 @@ private fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: I
 
     LaunchedEffect(mood, party, taps) {
         // Something just happened: that comes first.
-        if (taps != seenTaps) { seenTaps = taps; play(M.SpinBow) }
-        if (party != seenParty) { seenParty = party; if (partyKind == Party.NewArrival) play(M.JumpForJoy, 2) else play(M.Cheer) }
+        if (taps != seenTaps) { seenTaps = taps; play(Move.SpinBow) }
+        if (party != seenParty) { seenParty = party; if (partyKind == Party.NewArrival) play(Move.JumpForJoy, 2) else play(Move.Cheer) }
         if (!greeted && mood != Mood.Sleep) {
             greeted = true
             delay(rnd.nextLong(1800))
-            play(M.DoubleWave)
+            play(Move.DoubleWave)
         }
         when (mood) {
-            Mood.Sleep -> { while (true) play(M.Asleep) }
-            Mood.Alarm -> { while (true) { play(M.Worried); delay(1200) } }
-            Mood.Ask -> { while (true) { play(M.HoldSign, 2); play(M.TapTap); delay(600) } }
+            Mood.Sleep -> { while (true) play(Move.Asleep) }
+            Mood.Alarm -> { while (true) { play(Move.Worried); delay(1200) } }
+            Mood.Ask -> { while (true) { play(Move.HoldSign, 2); play(Move.TapTap); delay(600) } }
             Mood.Busy -> {
-                if (watcher) { while (true) { play(M.Dance, 2); delay(2500) } }
-                else { while (true) { delay(4000L + rnd.nextLong(4000)); play(M.LookAround) } }
+                if (watcher) { while (true) { play(Move.Dance, 2); delay(2500) } }
+                else { while (true) { delay(4000L + rnd.nextLong(4000)); play(Move.LookAround) } }
             }
             Mood.Ok -> while (true) {
                 delay(8000L + rnd.nextLong(14000))
@@ -530,10 +530,10 @@ private fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: I
                 val r = rnd.nextInt(100)
                 play(
                     when {
-                        evening && r < 30 -> M.Yawn
-                        r < 40 -> M.LookAround
-                        r < 75 -> M.Wink
-                        else -> M.DoubleWave
+                        evening && r < 30 -> Move.Yawn
+                        r < 40 -> Move.LookAround
+                        r < 75 -> Move.Wink
+                        else -> Move.DoubleWave
                     }
                 )
             }
