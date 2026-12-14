@@ -803,6 +803,7 @@ private fun BackupCard() {
                 TabPrefs.reload(ctx)
                 HomeCards.reload(ctx)
                 AppLock.reload(ctx)
+                com.wellsey.rudder.ui.components.TabletPrefs.reload(ctx)
                 RequestAlerts.schedule(ctx)
                 toast("Restored $n ${if (n == 1) "service" else "services"} and your settings")
             }.onFailure { e ->
@@ -818,6 +819,39 @@ private fun BackupCard() {
         }
     }
 
+    // A settings file shared from another device lands here.
+    val incoming by Backup.incoming.collectAsState()
+    var confirmIncoming by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(incoming) {
+        val text = incoming ?: return@LaunchedEffect
+        Backup.incoming.value = null
+        if (Backup.isEncrypted(text)) {
+            importError = null
+            importText = text
+        } else confirmIncoming = text
+    }
+
+    // Send everything to another device as a password-protected file.
+    var askSend by remember { mutableStateOf(false) }
+    var sendPassword by remember { mutableStateOf("") }
+    fun send(pw: String) {
+        scope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }
+                    val f = java.io.File(dir, "rudder-settings.json")
+                    f.writeText(Backup.export(ctx, pw))
+                    androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                }.getOrNull()
+            }
+            if (uri == null) { toast("Couldn't make the settings file"); return@launch }
+            val share = android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/json")
+                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            ctx.startActivity(android.content.Intent.createChooser(share, "Send Rudder's settings to…"))
+        }
+    }
+
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -830,11 +864,51 @@ private fun BackupCard() {
     }
 
     Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
-        Text("Your services, API keys, logins and settings in one file. Handy for a new phone.", color = Palette.Dim, fontSize = 13.sp)
-        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill("Save a backup", true) { askExport = true }
+        Text("Your services, API keys, logins and every setting in one file, so another phone or tablet can show the same things without setting it all up again.", color = Palette.Dim, fontSize = 13.sp)
+        Row(Modifier.padding(top = 12.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Send to another device", true) { askSend = true }
+            Pill("Save a backup", false) { askExport = true }
             Pill("Restore", false) { open.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }
         }
+        Text(
+            "On the other device: open the file you sent with Rudder (or share it to Rudder), or use Restore here and pick it.",
+            color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
+        )
+    }
+
+    if (askSend) {
+        AlertDialog(
+            onDismissRequest = { askSend = false; sendPassword = "" },
+            title = { Text("Choose a password") },
+            text = {
+                Column {
+                    Text("The file holds your API keys and logins, so it's locked with a password. You'll type it on the other device.", fontSize = 14.sp)
+                    OutlinedTextField(
+                        sendPassword, { sendPassword = it }, label = { Text("Password") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val pw = sendPassword
+                    askSend = false
+                    sendPassword = ""
+                    send(pw)
+                }, enabled = sendPassword.length >= 4) { Text("Send") }
+            },
+            dismissButton = { TextButton(onClick = { askSend = false; sendPassword = "" }) { Text("Cancel") } }
+        )
+    }
+
+    confirmIncoming?.let { text ->
+        AlertDialog(
+            onDismissRequest = { confirmIncoming = null },
+            title = { Text("Use these settings?") },
+            text = { Text("This replaces the services and settings on this device with the ones in the file.", fontSize = 14.sp) },
+            confirmButton = { TextButton(onClick = { confirmIncoming = null; restore(text, null) }) { Text("Restore") } },
+            dismissButton = { TextButton(onClick = { confirmIncoming = null }) { Text("Cancel") } }
+        )
     }
 
     if (askExport) {
@@ -867,7 +941,7 @@ private fun BackupCard() {
             title = { Text("Backup password") },
             text = {
                 Column {
-                    Text("Restoring replaces the services and settings on this phone.", fontSize = 14.sp)
+                    Text("Restoring replaces the services and settings on this device. Type the password the file was saved with.", fontSize = 14.sp)
                     OutlinedTextField(
                         importPassword, { importPassword = it; importError = null }, label = { Text("Password") }, singleLine = true,
                         isError = problem != null, supportingText = if (problem != null) { { Text(problem) } } else null,

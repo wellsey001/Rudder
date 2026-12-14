@@ -16,9 +16,18 @@ import javax.crypto.spec.SecretKeySpec
  */
 object Backup {
     /** The settings files worth keeping. Widgets and caches rebuild themselves. */
-    private val FILES = listOf("services", "look", "request_alerts", "download_alerts", "server_alerts", "lock")
-    /** Things that belong to this phone only. */
-    private val SKIP = setOf("asked_notifications", "seen", "notified", "since", "active", "told")
+    private val FILES = listOf(
+        "services", "look", "request_alerts", "download_alerts", "server_alerts", "lock",
+        "tablet", "tidy", "dead_downloads", "daily_summary", "move_spots",
+    )
+    /**
+     * Things that belong to this device only. "locked" is the service list encrypted with this device's own
+     * key, which no other device can open, so the services travel separately (see "serviceList").
+     */
+    private val SKIP = setOf("asked_notifications", "seen", "notified", "since", "active", "told", "locked", "list", "pending", "last", "sent")
+
+    /** Somewhere for a backup shared from another device to wait until Settings opens it. */
+    val incoming = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     class WrongPassword : Exception("That password doesn't open this backup")
     class NeedsPassword : Exception("This backup is protected with a password")
@@ -40,6 +49,8 @@ object Backup {
             }
             data.put(name, o)
         }
+        // Your services, readable anywhere (the whole file is encrypted when you give a password).
+        data.put("serviceList", org.json.JSONArray(ServiceStore.services.value.map { it.toJson() }))
         val out = JSONObject().put("rudder", 1).put("made", System.currentTimeMillis())
         if (password.isNullOrEmpty()) return out.put("data", data).toString(2)
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -75,6 +86,7 @@ object Backup {
             val prefs = data.optJSONObject(name) ?: return@forEach
             val e = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
             prefs.keys().forEach { k ->
+                if (k in SKIP) return@forEach
                 val item = prefs.getJSONObject(k)
                 when (item.optString("t")) {
                     "b" -> e.putBoolean(k, item.getBoolean("v"))
@@ -87,9 +99,11 @@ object Backup {
             }
             e.commit()
         }
-        // Load the restored services into the running app.
+        // Load the restored services into the running app (older backups kept them as a plain "list").
         val list = runCatching {
-            val arr = org.json.JSONArray(ctx.getSharedPreferences("services", Context.MODE_PRIVATE).getString("list", "[]"))
+            val arr = data.optJSONArray("serviceList")
+                ?: data.optJSONObject("services")?.optJSONObject("list")?.optString("v")?.let { org.json.JSONArray(it) }
+                ?: org.json.JSONArray()
             (0 until arr.length()).mapNotNull { ServiceConfig.fromJson(arr.getJSONObject(it)) }
         }.getOrDefault(emptyList())
         ServiceStore.replaceAll(list)

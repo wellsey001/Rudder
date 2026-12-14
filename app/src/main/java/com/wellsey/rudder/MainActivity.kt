@@ -61,6 +61,23 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handle(i: Intent?) {
+        // A settings file from another device (shared to Rudder, or opened from a file manager).
+        val stream: android.net.Uri? = when {
+            i?.action == Intent.ACTION_VIEW && i.type == "application/json" -> i.data
+            i?.action == Intent.ACTION_SEND && i.type == "application/json" ->
+                if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM)
+            else -> null
+        }
+        if (stream != null) {
+            val text = runCatching { contentResolver.openInputStream(stream)!!.use { it.readBytes().decodeToString() } }.getOrNull()
+            if (text != null) {
+                com.wellsey.rudder.data.Backup.incoming.value = text
+                com.wellsey.rudder.ui.screens.SettingsTab.last = com.wellsey.rudder.ui.screens.STab.About
+                openTab = OpenTab("Home", route = com.wellsey.rudder.ui.screens.Route.Settings)
+            }
+            return
+        }
         if (i?.action == Intent.ACTION_SEND) {
             val text = i.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
             if (text.isNotBlank()) openTab = OpenTab("Home", route = com.wellsey.rudder.ui.screens.Route.Shared(text))

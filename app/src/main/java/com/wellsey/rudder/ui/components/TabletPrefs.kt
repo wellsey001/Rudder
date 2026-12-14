@@ -38,6 +38,12 @@ object TabletPrefs {
         dimTo.value = p.getInt("dimTo", 7)
     }
 
+    fun reload(ctx: Context) {
+        prefs = null
+        init(ctx)
+        _rev.value++
+    }
+
     fun setMode(v: String) { mode.value = v; prefs?.edit()?.putString("mode", v)?.apply() }
     fun setKeepOn(v: String) { keepOn.value = v; prefs?.edit()?.putString("keepOn", v)?.apply() }
     fun setDim(v: Boolean) { dim.value = v; prefs?.edit()?.putBoolean("dim", v)?.apply() }
