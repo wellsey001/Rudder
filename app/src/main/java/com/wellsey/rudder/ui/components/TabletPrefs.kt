@@ -63,6 +63,7 @@ object TabletPrefs {
 
     private fun defaultSize(s: ServiceConfig, firstTorrent: Boolean): TileSize = when {
         s.type == ServiceType.SONARR || s.type == ServiceType.RADARR -> TileSize.Wide
+        s.type == ServiceType.UNRAID -> TileSize.Large
         s.type.isTorrent && firstTorrent -> TileSize.Tall
         else -> TileSize.Small
     }
