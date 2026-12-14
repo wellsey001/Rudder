@@ -1,5 +1,10 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.Pill
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.ArrowUpward
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.PlayCircle
 import com.wellsey.rudder.ui.components.press
@@ -85,6 +90,7 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val bg = LocalRudder.current.bg
     fun toast(t: String) = Toast.makeText(ctx, t, Toast.LENGTH_SHORT).show()
+    var changingFolder by remember { mutableStateOf(false) }
 
     GlassBackground(Modifier.blockTouches()) {
         if (m == null) {
@@ -209,10 +215,17 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
                                 }
                                 .padding(16.dp)
                         ) {
-                            Text("Saved in", color = Palette.Dim, fontSize = 12.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Saved in", color = Palette.Dim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                if (m.kind != Kind.MUSIC) Text(
+                                    "Change", color = Palette.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.press { changingFolder = true }.padding(horizontal = 4.dp, vertical = 2.dp)
+                                )
+                            }
                             Text(folder, color = Palette.Text, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
                             if (file.isNotBlank()) Text(file, color = Palette.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                         }
+                        if (changingFolder) ChangeFolderSheet(vm, m, { err -> toast(err ?: "Folder changed") }) { changingFolder = false }
                     }
 
                     if (m.overview.isNotBlank()) {
@@ -328,5 +341,113 @@ private fun Fact(label: String, value: String, modifier: Modifier) {
     Column(modifier) {
         Text(label, color = Palette.Faint, fontSize = 12.sp)
         Text(value, color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+
+/**
+ * Change where a show or film lives, like Sonarr/Radarr's Edit → Path. Browse the server's folders as Sonarr/Radarr
+ * see them, jump to a library folder, or type a path; then either move the files there or just point at it.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ChangeFolderSheet(vm: RudderViewModel, m: com.wellsey.rudder.data.Media, onDone: (String?) -> Unit, onClose: () -> Unit) {
+    val current = m.raw.optString("path").trimEnd('/')
+    val client = remember(m.serviceId) { vm.client(m.serviceId) }
+    var path by remember { mutableStateOf(current) }
+    var browse by remember { mutableStateOf(current.substringBeforeLast('/', "/").ifBlank { "/" }) }
+    var folders by remember { mutableStateOf<List<String>?>(null) }
+    var roots by remember { mutableStateOf<List<String>>(emptyList()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf(false) }
+    val name = current.substringAfterLast('/')
+    LaunchedEffect(Unit) { roots = runCatching { client?.rootFolders().orEmpty().map { it.trimEnd('/') } }.getOrDefault(emptyList()) }
+    LaunchedEffect(browse) {
+        folders = null
+        error = null
+        try {
+            folders = client?.folders(browse).orEmpty().sortedBy { it.lowercase() }
+        } catch (e: Exception) {
+            folders = emptyList()
+            error = com.wellsey.rudder.data.Http.friendly(e)
+        }
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = Palette.Bg, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Text("Change folder", color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("Now: $current", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            androidx.compose.material3.OutlinedTextField(
+                path, { path = it }, singleLine = true, label = { Text("New folder") }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                supportingText = { Text("As ${vm.services.value.firstOrNull { it.id == m.serviceId }?.name ?: "Sonarr/Radarr"} sees it. Pick below or type it.") }
+            )
+            if (roots.isNotEmpty()) {
+                Text("Library folders", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(roots) { r -> Pill(r, path.startsWith("$r/")) { path = "$r/$name"; browse = r } }
+                }
+            }
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { browse = browse.trimEnd('/').substringBeforeLast('/', "").ifBlank { "/" } }, enabled = browse != "/") {
+                    Icon(Icons.Rounded.ArrowUpward, "Up a folder", tint = if (browse != "/") Palette.Text else Palette.Faint)
+                }
+                Text(browse, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(
+                    "Use this", color = Palette.Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                    modifier = Modifier.press { path = browse }.padding(8.dp)
+                )
+            }
+            error?.let { Text(it, color = Palette.Amber, fontSize = 12.sp) }
+        }
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 12.dp)) {
+            val list = folders
+            if (list == null) item { Text("Looking…", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
+            else if (list.isEmpty() && error == null) item { Text("No folders in here.", color = Palette.Faint, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
+            else items(list, key = { it }) { f ->
+                Row(
+                    Modifier.fillMaxWidth().press { browse = f; path = f }.padding(horizontal = 8.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Folder, null, tint = if (f == path) Palette.Accent else Palette.Dim)
+                    Text(f.substringAfterLast('/'), color = Palette.Text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onClose) { Text("Cancel") }
+            val changed = path.isNotBlank() && path.trimEnd('/') != current
+            Text(
+                "Save", color = if (changed) Palette.OnAccent else Palette.Faint, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 10.dp).press(enabled = changed) { asking = true }
+                    .then(if (changed) Modifier.glass(RoundedCornerShape(50), Palette.Accent) else Modifier.glass(RoundedCornerShape(50)))
+                    .padding(horizontal = 22.dp, vertical = 12.dp)
+            )
+        }
+    }
+    if (asking) {
+        val dest = "/" + path.trim().trim('/')
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Move the files too?") },
+            text = {
+                Text(
+                    "New folder: $dest\n\nMove files: Sonarr/Radarr moves everything from the old folder to the new one.\n\nThey're already there: just look in the new folder (for files you've moved yourself).",
+                    color = Palette.Dim, fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    vm.act(m.serviceId, onDone) { it.setPath(m, dest, moveFiles = true) }
+                    onClose()
+                }) { Text("Move files") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    asking = false
+                    vm.act(m.serviceId, onDone) { it.setPath(m, dest, moveFiles = false) }
+                    onClose()
+                }) { Text("They're already there") }
+            }
+        )
     }
 }

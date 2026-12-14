@@ -229,6 +229,20 @@ class ArrClient(private val s: ServiceConfig) {
         call("POST", "/api/v3/$items", o.toString())
     }
 
+    /**
+     * Points a show or film at a different folder, like Sonarr/Radarr's Edit → Path. With [moveFiles] they move
+     * what's already there; without, they just look in the new place (for files you've moved yourself).
+     */
+    suspend fun setPath(m: Media, path: String, moveFiles: Boolean) {
+        val o = JSONObject(m.raw.toString()).put("path", path.trimEnd('/'))
+        call("PUT", "/api/v3/$items/${m.id}?moveFiles=$moveFiles", o.toString())
+        // Look at the new folder straight away, so files that are already there show up.
+        runCatching {
+            val cmd = if (tv) JSONObject().put("name", "RescanSeries").put("seriesId", m.id) else JSONObject().put("name", "RescanMovie").put("movieId", m.id)
+            call("POST", "/api/v3/command", cmd.toString())
+        }
+    }
+
     suspend fun setMonitored(m: Media, on: Boolean) {
         call("PUT", "/api/v3/$items/${m.id}", JSONObject(m.raw.toString()).put("monitored", on).toString())
     }

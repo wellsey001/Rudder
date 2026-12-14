@@ -272,26 +272,29 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                     val d = Fmt.localDate(c.date)
                     val banner = c.banner
                     // With a backdrop picture, the row sits on it like a banner; text stays on a dark fade.
+                    val open = { if (c.kind == Kind.MUSIC) nav.tab(Tab.Music) else nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }
+                    // The banner card lines up with the page's 20dp edges, and the press squish is centred on the card itself.
                     androidx.compose.foundation.layout.Box(
-                        Modifier.press { if (c.kind == Kind.MUSIC) nav.tab(Tab.Music) else nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }.fillMaxWidth()
-                            .padding(horizontal = if (banner != null) 14.dp else 0.dp, vertical = if (banner != null) 5.dp else 0.dp)
-                            .then(if (banner != null) Modifier.clip(RoundedCornerShape(18.dp)) else Modifier)
+                        if (banner != null) Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp)).press { open() }
+                        else Modifier.press { open() }.fillMaxWidth()
                     ) {
                     if (banner != null) {
+                        // Backdrops are wide pictures; the middle band is where the people and the action usually are.
                         coil.compose.AsyncImage(
                             banner, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            alignment = androidx.compose.ui.Alignment.TopCenter
+                            alignment = androidx.compose.ui.Alignment.Center
                         )
                         androidx.compose.foundation.layout.Box(
                             Modifier.matchParentSize().background(
                                 androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    0f to Color(0xF00E111A), 0.45f to Color(0xC70E111A), 1f to Color(0x330E111A)
+                                    0f to Color(0xE60E111A), 0.5f to Color(0x990E111A), 1f to Color(0x1A0E111A)
                                 )
                             )
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = if (banner != null) 12.dp else 20.dp, vertical = if (banner != null) 11.dp else 7.dp),
+                        Modifier.fillMaxWidth().then(if (banner != null) Modifier.height(88.dp) else Modifier)
+                            .padding(horizontal = if (banner != null) 12.dp else 20.dp, vertical = if (banner != null) 0.dp else 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(
