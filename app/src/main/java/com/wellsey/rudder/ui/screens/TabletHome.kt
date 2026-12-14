@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -169,6 +170,10 @@ fun TabletHome(vm: RudderViewModel, nav: Nav) {
                 }
                 Spacer(Modifier.width(10.dp))
                 NotificationBell(nav)
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.size(48.dp).press { nav.open(Route.Settings) }.glass(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Settings, "Settings", tint = Palette.Text)
+                }
             }
             if (editing) {
                 Text(
