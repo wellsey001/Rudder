@@ -191,6 +191,8 @@ sealed interface Route {
     data object ImportCheck : Route
     /** The private log of things that went wrong, to copy as a report. */
     data object Problems : Route
+    /** Suggestions for what to delete to make room. */
+    data object FreeSpace : Route
 }
 
 /** A request from outside (e.g. a notification) to show a tab. [id] makes repeats count. */
@@ -346,6 +348,7 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                 Route.Search -> SearchScreen(vm, nav)
                 Route.ImportCheck -> ImportCheckScreen(vm, nav)
                 Route.Problems -> ProblemsScreen(nav)
+                Route.FreeSpace -> FreeSpaceScreen(vm, nav)
                 null -> Box(Modifier)
             }
         }

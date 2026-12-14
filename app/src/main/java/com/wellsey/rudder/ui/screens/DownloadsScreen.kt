@@ -433,7 +433,7 @@ private fun TorrentFilesSheet(vm: RudderViewModel, t: com.wellsey.rudder.data.To
         busy = true
         scope.launch {
             runCatching { c.setWanted(t.hash, indexes, wanted) }
-                .onSuccess { com.wellsey.rudder.ui.components.Buzz.toggle() }
+                .onSuccess { com.wellsey.rudder.ui.components.Buzz.toggle(wanted) }
                 .onFailure { e ->
                     files = before
                     com.wellsey.rudder.ui.components.Buzz.error()

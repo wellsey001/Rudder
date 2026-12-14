@@ -6,6 +6,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 data class JItem(
@@ -91,6 +92,27 @@ class JellyfinClient(private val s: ServiceConfig) {
         val server = runCatching { JSONObject(call("GET", "/System/Info")).optString("Id") }.getOrDefault("")
         val base = Reach.base(s)
         return "$base/web/#/details?id=${hit.optString("Id")}" + if (server.isNotBlank()) "&serverId=$server" else ""
+    }
+
+    /**
+     * Films and whole shows that have been watched, keyed by "tmdb:123" / "tvdb:456" / "title:name|year",
+     * with when they were last played (null if Jellyfin doesn't say).
+     */
+    suspend fun watched(): Map<String, Instant?> {
+        val (uid, _) = user()
+        val a = JSONObject(call("GET", "/Users/$uid/Items?IsPlayed=true&Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProviderIds,ProductionYear&EnableImages=false"))
+            .optJSONArray("Items") ?: return emptyMap()
+        val out = HashMap<String, Instant?>()
+        for (i in 0 until a.length()) {
+            val o = a.getJSONObject(i)
+            val last = o.optJSONObject("UserData")?.optString("LastPlayedDate")?.takeIf { it.isNotBlank() && it != "null" }
+                ?.let { runCatching { Instant.parse(it.replace(Regex("(\\.\\d{3})\\d+"), "$1")) }.getOrNull() }
+            val ids = o.optJSONObject("ProviderIds")
+            ids?.optString("Tmdb")?.takeIf { it.isNotBlank() }?.let { out["tmdb:$it"] = last }
+            ids?.optString("Tvdb")?.takeIf { it.isNotBlank() }?.let { out["tvdb:$it"] = last }
+            out["title:${o.optString("Name").lowercase()}|${o.optInt("ProductionYear")}"] = last
+        }
+        return out
     }
 
     /** The user whose "continue watching" to show: the one named in Settings, or the first admin. */

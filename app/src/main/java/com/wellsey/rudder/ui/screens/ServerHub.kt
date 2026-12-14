@@ -1,5 +1,9 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.wellsey.rudder.ui.components.glass
+import com.wellsey.rudder.ui.components.press
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +57,20 @@ fun ServerHub(vm: RudderViewModel, nav: Nav) {
                         ServiceType.UNRAID, "Nothing here yet",
                         "Add Unraid, Uptime Kuma, Portainer, Tdarr, Jellystat, Tautulli, Prowlarr, Jackett, NZBHydra2 or Bazarr in Settings to look after your server from here."
                     )
+                }
+            }
+        }
+        if (services.any { it.type == ServiceType.SONARR || it.type == ServiceType.RADARR }) item {
+            androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                androidx.compose.foundation.layout.Row(
+                    Modifier.press { nav.open(Route.FreeSpace) }.fillMaxWidth().glass().padding(16.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                        Text("Free up space", color = Palette.Text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Text("Watched films and shows, the biggest items, copies kept twice", color = Palette.Dim, fontSize = 13.sp)
+                    }
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CleaningServices, null, tint = Palette.Accent)
                 }
             }
         }

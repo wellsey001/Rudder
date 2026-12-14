@@ -98,7 +98,7 @@ fun MoveTorrentSheet(vm: RudderViewModel, t: Torrent, onDone: (String?) -> Unit,
                 }
                 Text(
                     path, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2,
-                    overflow = TextOverflow.StartEllipsis, modifier = Modifier.weight(1f).press { typing = true }
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).press { typing = true }
                 )
                 com.wellsey.rudder.ui.components.IconButton(onClick = { naming = true }) {
                     Icon(Icons.Rounded.CreateNewFolder, "New folder", tint = Palette.Accent)
