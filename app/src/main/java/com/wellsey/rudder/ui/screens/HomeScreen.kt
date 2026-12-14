@@ -270,23 +270,47 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                 }
                 items(week, key = { "c" + it.serviceId + it.mediaId + it.detail + it.date }) { c ->
                     val d = Fmt.localDate(c.date)
-                    Row(
+                    val banner = c.banner
+                    // With a backdrop picture, the row sits on it like a banner; text stays on a dark fade.
+                    androidx.compose.foundation.layout.Box(
                         Modifier.press { if (c.kind == Kind.MUSIC) nav.tab(Tab.Music) else nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }.fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 7.dp),
+                            .padding(horizontal = if (banner != null) 14.dp else 0.dp, vertical = if (banner != null) 5.dp else 0.dp)
+                            .then(if (banner != null) Modifier.clip(RoundedCornerShape(18.dp)) else Modifier)
+                    ) {
+                    if (banner != null) {
+                        coil.compose.AsyncImage(
+                            banner, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            alignment = androidx.compose.ui.Alignment.TopCenter
+                        )
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.matchParentSize().background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    0f to Color(0xF00E111A), 0.45f to Color(0xC70E111A), 1f to Color(0x330E111A)
+                                )
+                            )
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = if (banner != null) 12.dp else 20.dp, vertical = if (banner != null) 11.dp else 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.width(48.dp).height(56.dp).glass(RoundedCornerShape(12.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.UK).uppercase(), color = Palette.Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("${d.dayOfMonth}", color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Column(
+                            Modifier.width(48.dp).height(56.dp).then(
+                                if (banner != null) Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.13f)) else Modifier.glass(RoundedCornerShape(12.dp))
+                            ),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.UK).uppercase(), color = if (banner != null) Color(0xFFC9D2E3) else Palette.Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("${d.dayOfMonth}", color = if (banner != null) Color.White else Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                         }
                         Spacer(Modifier.width(12.dp))
                         Poster(c.poster, Modifier.width(38.dp).height(56.dp), corner = 8.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(c.title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(c.title, color = if (banner != null) Color.White else Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 when (c.kind) { Kind.TV -> "${c.detail.substringBefore(" · ")} · ${Fmt.time(c.date)}"; Kind.MUSIC -> "Album · ${c.detail}"; Kind.MOVIE -> "Film · ${c.detail}" },
-                                color = Palette.Dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                color = if (banner != null) Color(0xFFD3DAE6) else Palette.Dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
                         if (c.hasFile) {
@@ -295,6 +319,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                                 modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Palette.Green.copy(alpha = 0.15f)).padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
+                    }
                     }
                 }
             }

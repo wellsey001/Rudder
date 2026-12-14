@@ -50,6 +50,8 @@ data class CalItem(
     val date: Instant,
     val poster: String?,
     val hasFile: Boolean,
+    /** A wide backdrop picture of the film or show, for banner rows. */
+    val banner: String? = null,
 )
 
 data class QueueItem(
@@ -183,6 +185,21 @@ class ArrClient(private val s: ServiceConfig) {
     suspend fun lookup(term: String): List<Media> =
         parseList(call("GET", "/api/v3/$items/lookup?term=" + URLEncoder.encode(term, "UTF-8")))
 
+    /**
+     * Radarr's own discovery lists: what's trending and popular right now, and films like ones you have.
+     * Leaves out anything already in your library or on your exclusions list.
+     */
+    suspend fun discover(): Map<String, List<Media>> {
+        val a = JSONArray(call("GET", "/api/v3/importlist/movie?includeRecommendations=true&includeTrending=true&includePopular=true", timeoutMs = 60_000))
+        val raws = (0 until a.length()).map { a.getJSONObject(it) }.filter { !it.optBoolean("isExisting") && !it.optBoolean("isExcluded") }
+        fun pick(flag: String) = raws.filter { it.optBoolean(flag) }.map { parse(it) }.distinctBy { it.raw.optInt("tmdbId") }.take(30)
+        return linkedMapOf(
+            "Trending" to pick("isTrending"),
+            "Popular" to pick("isPopular"),
+            "Because you have these" to pick("isRecommendation"),
+        ).filterValues { it.isNotEmpty() }
+    }
+
     suspend fun qualityProfiles(): List<Pair<Int, String>> = JSONArray(call("GET", "/api/v3/qualityprofile")).let { a ->
         (0 until a.length()).map { a.getJSONObject(it) }.map { it.optInt("id") to it.optString("name") }
     }
@@ -245,7 +262,8 @@ class ArrClient(private val s: ServiceConfig) {
                 out += CalItem(
                     s.id, kind, o.optInt("artistId"), artist?.optString("artistName") ?: "Album",
                     o.optString("title") + (o.optString("albumType").takeIf { it.isNotBlank() && it != "Album" }?.let { " ($it)" } ?: ""),
-                    date, image(o, "cover") ?: artist?.let { image(it, "poster") }, have
+                    date, image(o, "cover") ?: artist?.let { image(it, "poster") }, have,
+                    artist?.let { image(it, "fanart") ?: image(it, "banner") },
                 )
             } else if (tv) {
                 val series = o.optJSONObject("series")
@@ -254,13 +272,14 @@ class ArrClient(private val s: ServiceConfig) {
                     s.id, kind, o.optInt("seriesId"),
                     series?.optString("title") ?: "Episode",
                     "S%02dE%02d · %s".format(o.optInt("seasonNumber"), o.optInt("episodeNumber"), o.optString("title")),
-                    date, series?.let { image(it, "poster") }, o.optBoolean("hasFile")
+                    date, series?.let { image(it, "poster") }, o.optBoolean("hasFile"),
+                    series?.let { image(it, "fanart") ?: image(it, "banner") },
                 )
             } else {
                 listOf("inCinemas" to "In cinemas", "digitalRelease" to "Digital release", "physicalRelease" to "Physical release").forEach { (field, label) ->
                     val d = parseInstant(o.optString(field)) ?: return@forEach
                     if (d.isBefore(start) || d.isAfter(end)) return@forEach
-                    out += CalItem(s.id, kind, o.optInt("id"), o.optString("title"), label, d, image(o, "poster"), o.optBoolean("hasFile"))
+                    out += CalItem(s.id, kind, o.optInt("id"), o.optString("title"), label, d, image(o, "poster"), o.optBoolean("hasFile"), image(o, "fanart"))
                 }
             }
         }
@@ -409,6 +428,23 @@ class ArrClient(private val s: ServiceConfig) {
                 tv = tv,
             )
         }
+    }
+
+    /** Every quality Sonarr/Radarr knows, as the objects a manual import expects. */
+    suspend fun qualities(): List<Pair<String, JSONObject>> {
+        val a = JSONArray(call("GET", "/api/v3/qualitydefinition"))
+        return (0 until a.length()).map { a.getJSONObject(it) }.mapNotNull { d ->
+            val q = d.optJSONObject("quality") ?: return@mapNotNull null
+            (d.optString("title").ifBlank { q.optString("name") }) to
+                JSONObject().put("quality", q).put("revision", JSONObject().put("version", 1).put("real", 0).put("isRepack", false))
+        }
+    }
+
+    /** Every audio language Sonarr/Radarr knows: (id, name). */
+    suspend fun languages(): List<Pair<Int, String>> {
+        val a = JSONArray(call("GET", "/api/v3/language"))
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { it.optInt("id") to it.optString("name") }
+            .filter { it.first >= 0 }.sortedBy { if (it.second == "English") "" else it.second }
     }
 
     /** Imports the matched files (moving them, like Sonarr and Radarr normally do). */

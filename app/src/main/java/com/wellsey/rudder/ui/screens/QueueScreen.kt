@@ -286,6 +286,15 @@ private fun FixImportDialog(vm: RudderViewModel, q: QueueItem, onClose: () -> Un
                 }, refresh = false) { it.manualImport(matched) }
             }) { Text(if (busy) "Importing…" else "Import ${matched.size}") }
         },
-        dismissButton = { TextButton(onClick = onClose) { Text("Close") } }
+        dismissButton = {
+            Row {
+                val nav = LocalNav.current
+                if (q.kind != com.wellsey.rudder.data.Kind.MUSIC && !files.isNullOrEmpty() && nav != null) TextButton(onClick = {
+                    onClose()
+                    nav.open(Route.ManualImport(q.serviceId, q.downloadId, q.title))
+                }) { Text("Match by hand") }
+                TextButton(onClick = onClose) { Text("Close") }
+            }
+        }
     )
 }

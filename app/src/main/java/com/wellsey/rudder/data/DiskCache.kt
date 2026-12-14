@@ -47,7 +47,7 @@ object DiskCache {
     fun saveCalendar(list: List<CalItem>) = write("calendar", JSONArray().apply {
         list.forEach { c ->
             put(JSONObject().put("s", c.serviceId).put("k", c.kind.name).put("m", c.mediaId).put("t", c.title).put("d", c.detail)
-                .put("at", c.date.toEpochMilli()).put("p", c.poster ?: "").put("f", c.hasFile))
+                .put("at", c.date.toEpochMilli()).put("p", c.poster ?: "").put("f", c.hasFile).put("b", c.banner ?: ""))
         }
     }.toString())
 
@@ -57,7 +57,7 @@ object DiskCache {
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             if (ServiceStore.get(o.optString("s")) == null) return@mapNotNull null
             CalItem(o.optString("s"), Kind.valueOf(o.optString("k")), o.optInt("m"), o.optString("t"), o.optString("d"),
-                Instant.ofEpochMilli(o.optLong("at")), o.optString("p").ifBlank { null }, o.optBoolean("f"))
+                Instant.ofEpochMilli(o.optLong("at")), o.optString("p").ifBlank { null }, o.optBoolean("f"), o.optString("b").ifBlank { null })
         }
     }
 

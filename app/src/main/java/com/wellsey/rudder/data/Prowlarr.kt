@@ -18,8 +18,19 @@ data class Indexer(
     /** Prowlarr has paused it after failures, until this time. */
     val disabledTill: Instant?,
     val raw: JSONObject,
+    /** When it last failed, if Prowlarr remembers. */
+    val lastFailure: Instant? = null,
+    /** Searches and grabs so far, and how many of each failed. */
+    val queries: Int = 0,
+    val failedQueries: Int = 0,
+    val grabs: Int = 0,
+    val failedGrabs: Int = 0,
 ) {
     val failing: Boolean get() = disabledTill?.isAfter(Instant.now()) == true
+    /** Share of searches that failed (0–100), or null if it hasn't been used. */
+    val failRate: Int? get() = if (queries >= 5) (failedQueries * 100 / queries) else null
+    /** Worth a look: paused, or failing a lot of its searches or grabs. */
+    val troubled: Boolean get() = enabled && (failing || (failRate ?: 0) >= 25 || (grabs >= 3 && failedGrabs * 100 / grabs >= 25))
 }
 
 data class Health(val type: String, val message: String) {
@@ -57,14 +68,30 @@ class ProwlarrClient(private val s: ServiceConfig) {
         val status = async {
             runCatching {
                 val a = JSONArray(call("GET", "/api/v1/indexerstatus"))
-                (0 until a.length()).map { a.getJSONObject(it) }.associate { it.optInt("indexerId") to ArrClient.parseInstant(it.optString("disabledTill")) }
+                (0 until a.length()).map { a.getJSONObject(it) }.associate {
+                    it.optInt("indexerId") to (ArrClient.parseInstant(it.optString("disabledTill")) to ArrClient.parseInstant(it.optString("mostRecentFailure")))
+                }
+            }.getOrDefault(emptyMap())
+        }
+        val stats = async {
+            runCatching {
+                val a = JSONObject(call("GET", "/api/v1/indexerstats")).optJSONArray("indexers") ?: JSONArray()
+                (0 until a.length()).map { a.getJSONObject(it) }.associateBy { it.optInt("indexerId") }
             }.getOrDefault(emptyMap())
         }
         val a = JSONArray(call("GET", "/api/v1/indexer"))
         val st = status.await()
+        val sx = stats.await()
         (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
-            Indexer(o.optInt("id"), o.optString("name"), o.optBoolean("enable"), o.optString("protocol"), o.optInt("priority"), st[o.optInt("id")], o)
-        }.sortedBy { it.name.lowercase() }
+            val id = o.optInt("id")
+            val x = sx[id]
+            Indexer(
+                id, o.optString("name"), o.optBoolean("enable"), o.optString("protocol"), o.optInt("priority"), st[id]?.first, o,
+                lastFailure = st[id]?.second,
+                queries = x?.optInt("numberOfQueries") ?: 0, failedQueries = x?.optInt("numberOfFailedQueries") ?: 0,
+                grabs = x?.optInt("numberOfGrabs") ?: 0, failedGrabs = x?.optInt("numberOfFailedGrabs") ?: 0,
+            )
+        }.sortedWith(compareByDescending<Indexer> { it.troubled }.thenBy { it.name.lowercase() })
     }
 
     suspend fun health(): List<Health> {
@@ -74,6 +101,16 @@ class ProwlarrClient(private val s: ServiceConfig) {
 
     suspend fun setEnabled(ix: Indexer, on: Boolean) {
         call("PUT", "/api/v1/indexer/${ix.id}", JSONObject(ix.raw.toString()).put("enable", on).toString())
+    }
+
+    /** Tests one indexer: null if it passed, otherwise what's wrong. */
+    suspend fun testOne(ix: Indexer): String? {
+        val base = Reach.base(s)
+        val r = withContext(Dispatchers.IO) { Http.call("POST", "$base/api/v1/indexer/test", s.authHeaders(), ix.raw.toString(), timeoutMs = 60_000) }
+        if (r.code in 200..299) return null
+        if (r.code == 401 || r.code == 403) throw HttpError(r.code, "The API key was refused")
+        val a = runCatching { JSONArray(r.text) }.getOrNull()
+        return a?.optJSONObject(0)?.optString("errorMessage")?.takeIf { it.isNotBlank() } ?: "Prowlarr replied ${r.code}"
     }
 
     /** Tests every indexer. Prowlarr answers 400 when any fail, with the details in the body. */

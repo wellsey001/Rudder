@@ -68,14 +68,17 @@ data class ServiceConfig(
     val apiKey: String,
     val username: String = "",
     val password: String = "",
+    /** Extra headers sent with every request, e.g. for Cloudflare Access or Authelia in front of the app. */
+    val headers: Map<String, String> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("type", type.name).put("name", name)
         .put("local", localUrl).put("remote", remoteUrl).put("key", apiKey)
         .put("user", username).put("pass", password)
+        .put("headers", JSONObject(headers as Map<*, *>))
 
     /** The headers that prove who we are to this service. */
-    fun authHeaders(): Map<String, String> = when {
+    fun authHeaders(): Map<String, String> = headers + when {
         apiKey.isBlank() -> emptyMap()
         type == ServiceType.JELLYFIN ->
             mapOf("Authorization" to "MediaBrowser Client=\"Rudder\", Device=\"Android\", DeviceId=\"rudder-$id\", Version=\"1.0\", Token=\"$apiKey\"")
@@ -114,8 +117,17 @@ data class ServiceConfig(
                 apiKey = o.optString("key"),
                 username = o.optString("user"),
                 password = o.optString("pass"),
+                headers = o.optJSONObject("headers")?.let { h -> h.keys().asSequence().associateWith { h.optString(it) } } ?: emptyMap(),
             )
         }
+
+        /** "Name: value" lines → headers (blank and malformed lines are skipped). */
+        fun parseHeaders(text: String): Map<String, String> = text.lines().mapNotNull { l ->
+            val i = l.indexOf(':')
+            if (i <= 0) null else l.substring(0, i).trim().takeIf { it.isNotEmpty() && ' ' !in it }?.let { it to l.substring(i + 1).trim() }
+        }.toMap()
+
+        fun headersText(h: Map<String, String>) = h.entries.joinToString("\n") { "${it.key}: ${it.value}" }
 
         /** "192.168.1.10:8989/" → "http://192.168.1.10:8989" */
         fun cleanUrl(raw: String): String {
@@ -128,6 +140,13 @@ data class ServiceConfig(
 
 /** Your services, saved on the phone. */
 object ServiceStore {
+    /** Extra headers for a request to [url], from whichever saved service it belongs to. */
+    fun headersFor(url: String): Map<String, String> {
+        val list = _services.value
+        if (list.none { it.headers.isNotEmpty() }) return emptyMap()
+        return list.firstOrNull { s -> s.headers.isNotEmpty() && listOf(s.localUrl, s.remoteUrl).any { u -> u.isNotBlank() && url.startsWith(u.trimEnd('/')) } }?.headers ?: emptyMap()
+    }
+
     private var prefs: SharedPreferences? = null
     private val _services = MutableStateFlow<List<ServiceConfig>>(emptyList())
     val services: StateFlow<List<ServiceConfig>> = _services

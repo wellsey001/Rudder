@@ -441,6 +441,8 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
     var key by remember { mutableStateOf(existing?.apiKey ?: "") }
     var user by remember { mutableStateOf(existing?.username ?: "") }
     var pass by remember { mutableStateOf(existing?.password ?: "") }
+    var extra by remember { mutableStateOf(ServiceConfig.headersText(existing?.headers ?: emptyMap())) }
+    var showExtra by remember { mutableStateOf(existing?.headers?.isNotEmpty() == true) }
     var testing by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<Pair<String, String?>>>(emptyList()) }
 
@@ -449,6 +451,7 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
         type = t, name = name.trim().ifBlank { t.label },
         localUrl = ServiceConfig.cleanUrl(local), remoteUrl = ServiceConfig.cleanUrl(remote),
         apiKey = key.trim(), username = user.trim(), password = pass,
+        headers = ServiceConfig.parseHeaders(extra),
     )
 
     GlassBackground(Modifier.blockTouches()) {
@@ -533,6 +536,15 @@ fun EditServiceScreen(vm: RudderViewModel, id: String?, nav: Nav) {
                             )
                         }
                     }
+                    // Advanced: headers for a login service in front of the app.
+                    if (!showExtra) Text(
+                        "Add custom headers", color = Palette.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 6.dp).press { showExtra = true }
+                    ) else OutlinedTextField(
+                        extra, { extra = it }, label = { Text("Custom headers (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 2,
+                        placeholder = { Text("CF-Access-Client-Id: abc123.access\nCF-Access-Client-Secret: …") },
+                        supportingText = { Text("One per line, as Name: value. Sent with every request, for things like Cloudflare Access, Authelia or a reverse proxy that needs a header.") }
+                    )
                 }
             }
             item {

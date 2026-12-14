@@ -9,7 +9,19 @@ import com.wellsey.rudder.notify.DownloadAlerts
 import com.wellsey.rudder.notify.RequestAlerts
 import com.wellsey.rudder.ui.theme.Looks
 
-class RudderApp : Application() {
+class RudderApp : Application(), coil.ImageLoaderFactory {
+    /** Pictures (posters, backdrops) carry a service's custom headers too, so they load through Cloudflare Access etc. */
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .okHttpClient {
+            okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                val req = chain.request()
+                val extra = ServiceStore.headersFor(req.url.toString())
+                chain.proceed(if (extra.isEmpty()) req else req.newBuilder().apply { extra.forEach { (k, v) -> header(k, v) } }.build())
+            }.build()
+        }
+        .crossfade(true)
+        .build()
+
     override fun onCreate() {
         super.onCreate()
         ServiceStore.init(this)

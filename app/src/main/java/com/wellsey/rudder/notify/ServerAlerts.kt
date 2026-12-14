@@ -130,6 +130,17 @@ object ServerAlerts {
         }
 
         if (problemsEnabled(ctx)) {
+            // Prowlarr: indexers that have started failing.
+            services.filter { it.type == ServiceType.PROWLARR }.forEach { s ->
+                val bad = runCatching { com.wellsey.rudder.data.ProwlarrClient(s).indexers() }.getOrDefault(emptyList()).filter { it.troubled }
+                bad.forEach { now += "ix:${s.id}:${it.id}" }
+                val fresh = bad.filter { "ix:${s.id}:${it.id}" !in before }
+                if (fresh.isNotEmpty()) post(
+                    ctx, ServiceType.PROWLARR, if (fresh.size == 1) "${fresh[0].name} is failing" else "${fresh.size} indexers are failing",
+                    fresh.map { ix -> if (ix.failing) "${ix.name}: paused by Prowlarr after errors" else "${ix.name}: ${ix.failRate ?: 0}% of searches failing" },
+                    "Indexers", "ix:${s.id}"
+                )
+            }
             // Uptime Kuma: anything that's gone down.
             services.filter { it.type == ServiceType.UPTIME_KUMA }.forEach { s ->
                 val down = runCatching { com.wellsey.rudder.data.KumaClient(s).monitors() }.getOrDefault(emptyList()).filter { it.status == 0 }

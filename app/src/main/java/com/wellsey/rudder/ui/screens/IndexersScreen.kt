@@ -99,7 +99,8 @@ fun IndexersScreen(vm: RudderViewModel, switch: @Composable () -> Unit = {}) {
     }
 
     val list = indexers.orEmpty()
-    val failing = list.count { it.enabled && (it.failing || tests[it.id]?.ok == false) }
+    val failing = list.count { it.troubled || (it.enabled && tests[it.id]?.ok == false) }
+    var retesting by remember { mutableStateOf(setOf<Int>()) }
 
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
@@ -191,8 +192,13 @@ fun IndexersScreen(vm: RudderViewModel, switch: @Composable () -> Unit = {}) {
                 test?.ok == false -> Palette.Red to (test?.problem ?: "Failed its test")
                 ix.failing -> Palette.Red to "Paused after errors until ${ix.disabledTill?.let { Fmt.time(it) }}"
                 test?.ok == true -> Palette.Green to "Passed just now"
+                ix.troubled -> Palette.Amber to "Failing ${ix.failRate ?: (ix.failedGrabs * 100 / ix.grabs.coerceAtLeast(1))}% of ${if ((ix.failRate ?: 0) >= 25) "searches" else "grabs"}"
                 else -> Palette.Green to "Working"
             }
+            val extra = listOfNotNull(
+                ix.failRate?.takeIf { it > 0 && !ix.troubled }?.let { "$it% of searches fail" },
+                ix.lastFailure?.let { "last error ${Fmt.ago(it)}" }?.takeIf { ix.troubled || ix.failing },
+            ).joinToString(" · ")
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).glass().padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(9.dp).clip(CircleShape).background(dot))
                 Spacer(Modifier.width(12.dp))
@@ -200,7 +206,27 @@ fun IndexersScreen(vm: RudderViewModel, switch: @Composable () -> Unit = {}) {
                     Text(ix.name, color = Palette.Text, fontWeight = FontWeight.SemiBold)
                     Text(
                         "${ix.protocol.replaceFirstChar { it.uppercase() }} · priority ${ix.priority} · $note",
-                        color = if (dot == Palette.Red) Palette.Red else Palette.Dim, fontSize = 12.sp, maxLines = 2
+                        color = if (dot == Palette.Red) Palette.Red else if (dot == Palette.Amber) Palette.Amber else Palette.Dim, fontSize = 12.sp, maxLines = 2
+                    )
+                    if (extra.isNotBlank()) Text(extra, color = Palette.Faint, fontSize = 12.sp)
+                    if (ix.enabled && (ix.troubled || test?.ok == false)) Text(
+                        if (ix.id in retesting) "Testing…" else "Test again",
+                        color = Palette.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 4.dp).press(enabled = ix.id !in retesting) {
+                            val s = vm.prowlarrService() ?: return@press
+                            retesting = retesting + ix.id
+                            scope.launch {
+                                try {
+                                    val problem = ProwlarrClient(s).testOne(ix)
+                                    tests = tests + (ix.id to IndexerTest(ix.id, problem == null, problem))
+                                    toast(problem?.let { "${ix.name}: $it" } ?: "${ix.name} passed")
+                                } catch (e: Exception) {
+                                    toast(Http.friendly(e))
+                                }
+                                retesting = retesting - ix.id
+                                vm.refreshIndexers()
+                            }
+                        }
                     )
                 }
                 Switch(

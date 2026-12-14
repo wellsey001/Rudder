@@ -100,13 +100,17 @@ fun DiscoverPage(vm: RudderViewModel, nav: Nav, toRequests: () -> Unit) {
             ScreenTitle("Discover", "Find something and request it")
             RequestsSwitch(true) { if (!it) toRequests() }
             if (seerr == null) {
-                MascotEmpty(com.wellsey.rudder.data.ServiceType.SEERR, "No Seerr yet", "Add Seerr in Settings to browse and request from here.")
+                if (vm.services.value.none { it.type == com.wellsey.rudder.data.ServiceType.RADARR })
+                    MascotEmpty(com.wellsey.rudder.data.ServiceType.SEERR, "No Seerr yet", "Add Seerr in Settings to browse and request from here, or Radarr to see what's trending.")
                 return@item
             }
             SearchField(query, { query = it }, "Search films and shows")
             error?.let { Hint(it, Modifier.padding(top = 10.dp)) }
         }
-        if (seerr == null) return@LazyColumn
+        if (seerr == null) {
+            radarrDiscover(vm, nav, all = true)
+            return@LazyColumn
+        }
         val found = results
         if (found != null) {
             item { SectionHeader("${found.size} results") }
@@ -128,6 +132,45 @@ fun DiscoverPage(vm: RudderViewModel, nav: Nav, toRequests: () -> Unit) {
             item(key = "r$k") {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(list, key = { it.key }) { m -> MediaTile(m, Modifier.width(112.dp)) { nav.open(Route.SeerrItem(seerr.id, m)) } }
+                }
+            }
+        }
+        // Radarr's "films like ones you have", which Seerr doesn't offer.
+        radarrDiscover(vm, nav, all = false)
+    }
+}
+
+/** Radarr's discovery lists, cached while the app's open. */
+object RadarrDiscover {
+    var rows: Map<String, List<com.wellsey.rudder.data.Media>>? = null
+    var at = 0L
+}
+
+/** Trending, popular and recommended films straight from Radarr (no Seerr needed). Tapping one opens Add with it filled in. */
+private fun androidx.compose.foundation.lazy.LazyListScope.radarrDiscover(vm: RudderViewModel, nav: Nav, all: Boolean) {
+    item(key = "radarr-discover") {
+        val radarr = vm.services.value.firstOrNull { it.type == com.wellsey.rudder.data.ServiceType.RADARR } ?: return@item
+        var rows by remember { mutableStateOf(RadarrDiscover.rows) }
+        var failed by remember { mutableStateOf(false) }
+        LaunchedEffect(radarr.id) {
+            if (rows == null || System.currentTimeMillis() - RadarrDiscover.at > 30 * 60_000) {
+                runCatching { com.wellsey.rudder.data.ArrClient(radarr).discover() }
+                    .onSuccess { RadarrDiscover.rows = it; RadarrDiscover.at = System.currentTimeMillis(); rows = it }
+                    .onFailure { failed = true }
+            }
+        }
+        val shown = rows?.filterKeys { all || it == "Because you have these" }
+        if (shown == null && all && !failed) Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Palette.Accent) }
+        if (failed && all) Hint("Radarr couldn't fetch its discovery lists. They need Radarr 5 or newer.", Modifier.padding(top = 10.dp))
+        shown?.forEach { (label, list) ->
+            SectionHeader(if (all) label else "Films like ones you have")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(list, key = { it.raw.optInt("tmdbId") }) { m ->
+                    Column(Modifier.width(112.dp).press { nav.open(Route.Add(com.wellsey.rudder.data.Kind.MOVIE, m.title)) }) {
+                        Poster(m.poster, Modifier.fillMaxWidth().height(168.dp))
+                        Text(m.title, color = Palette.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        if (m.year > 0) Text("${m.year}", color = Palette.Dim, fontSize = 12.sp)
+                    }
                 }
             }
         }

@@ -182,6 +182,8 @@ sealed interface Route {
     data class Add(val kind: Kind, val query: String = "") : Route
     /** Something shared into Rudder from another app (a link or a title). */
     data class Shared(val text: String) : Route
+    /** Match the files in a download to a show/film, episodes, quality and language by hand, then import. */
+    data class ManualImport(val serviceId: String, val downloadId: String, val title: String) : Route
     data class EditService(val id: String?) : Route
     data object Settings : Route
     data class Season(val key: String, val season: Int) : Route
@@ -343,6 +345,7 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                 is Route.Detail -> DetailScreen(vm, r.key, nav)
                 is Route.Add -> AddScreen(vm, r.kind, nav, r.query)
                 is Route.Shared -> SharedScreen(vm, r.text, nav)
+                is Route.ManualImport -> ManualImportScreen(vm, r, nav)
                 is Route.EditService -> EditServiceScreen(vm, r.id, nav)
                 Route.Settings -> SettingsScreen(vm, nav)
                 is Route.Season -> SeasonScreen(vm, r.key, r.season, nav)

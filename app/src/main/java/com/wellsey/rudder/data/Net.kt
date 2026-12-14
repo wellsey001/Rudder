@@ -56,6 +56,8 @@ object Http {
             c.connectTimeout = timeoutMs
             c.readTimeout = timeoutMs
             c.setRequestProperty("Accept", "application/json")
+            // Extra headers set on the service (Cloudflare Access, Authelia…), whoever's calling.
+            ServiceStore.headersFor(url).forEach { (k, v) -> if (k !in headers) c.setRequestProperty(k, v) }
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             if (body != null) {
                 c.doOutput = true
