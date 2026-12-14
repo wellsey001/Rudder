@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the mascot designs; edit the source shapes, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="200" android:viewportHeight="200">
+    <path android:pathData="M54,178a46,6 0 1,0 92,0a46,6 0 1,0 -92,0Z" android:fillColor="#38000000" />
+    <path android:pathData="M46,120Q36,112 32,98" android:strokeColor="#FFE0484A" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M23,95a8,8 0 1,0 16,0a8,8 0 1,0 -16,0Z" android:fillColor="#FFE0484A" android:strokeColor="#FFA82E30" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M126,58L146,22" android:strokeColor="#FFA82E30" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M141,20a6,6 0 1,0 12,0a6,6 0 1,0 -12,0Z" android:fillColor="#FFFFC230" android:strokeColor="#FFD99A00" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M71,158h2a7,7 0 0,1 7,7v2a7,7 0 0,1 -7,7h-2a7,7 0 0,1 -7,-7v-2a7,7 0 0,1 7,-7Z" android:fillColor="#FFA82E30" />
+    <path android:pathData="M127,158h2a7,7 0 0,1 7,7v2a7,7 0 0,1 -7,7h-2a7,7 0 0,1 -7,-7v-2a7,7 0 0,1 7,-7Z" android:fillColor="#FFA82E30" />
+    <path android:pathData="M62,56h76a22,22 0 0,1 22,22v62a22,22 0 0,1 -22,22h-76a22,22 0 0,1 -22,-22v-62a22,22 0 0,1 22,-22Z" android:fillColor="#FFE0484A" android:strokeColor="#FFA82E30" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M61,70h78a9,9 0 0,1 9,9v0a9,9 0 0,1 -9,9h-78a9,9 0 0,1 -9,-9v0a9,9 0 0,1 9,-9Z" android:fillColor="#FFFBE3D9" />
+    <path android:pathData="M60,79H140" android:strokeColor="#FFA82E30" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M98,72V86" android:strokeColor="#FF1A1D29" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M126,132a12,12 0 1,0 24,0a12,12 0 1,0 -24,0Z" android:fillColor="#FFA82E30" />
+    <path android:pathData="M132,132a6,6 0 1,0 12,0a6,6 0 1,0 -12,0Z" android:fillColor="#FFF6A3A4" />
+    <path android:pathData="M56,128H74M56,136H74M56,144H74" android:strokeColor="#FFA82E30" android:strokeWidth="2.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M74.84,98a5.16,6 0 1,0 10.32,0a5.16,6 0 1,0 -10.32,0Z" android:fillColor="#FF1A1D29" />
+    <path android:pathData="M79.76,95.72a2.04,2.04 0 1,0 4.08,0a2.04,2.04 0 1,0 -4.08,0Z" android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M77.36,100.1a0.84,0.84 0 1,0 1.68,0a0.84,0.84 0 1,0 -1.68,0Z" android:fillColor="#CCFFFFFF" />
+    <path android:pathData="M102.84,98a5.16,6 0 1,0 10.32,0a5.16,6 0 1,0 -10.32,0Z" android:fillColor="#FF1A1D29" />
+    <path android:pathData="M107.76,95.72a2.04,2.04 0 1,0 4.08,0a2.04,2.04 0 1,0 -4.08,0Z" android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M105.36,100.1a0.84,0.84 0 1,0 1.68,0a0.84,0.84 0 1,0 -1.68,0Z" android:fillColor="#CCFFFFFF" />
+    <path android:pathData="M88,114Q94,122.4 100,114" android:strokeColor="#FF1A1D29" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M62.5,114a5.5,3.03 0 1,0 11,0a5.5,3.03 0 1,0 -11,0Z" android:fillColor="#8CFF8FA3" />
+    <path android:pathData="M114.5,114a5.5,3.03 0 1,0 11,0a5.5,3.03 0 1,0 -11,0Z" android:fillColor="#8CFF8FA3" />
+    <path android:pathData="M158,30Q166,38 158,46" android:strokeColor="#FFF6A3A4" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M166,24Q178,38 166,52" android:strokeColor="#B2F6A3A4" android:strokeWidth="2.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

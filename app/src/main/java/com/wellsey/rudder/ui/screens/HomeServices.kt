@@ -64,6 +64,21 @@ fun mascotRes(t: ServiceType): Int = when (t) {
     ServiceType.JELLYFIN -> R.drawable.mascot_jellyfin
     ServiceType.JELLYSTAT -> R.drawable.mascot_jellystat
     ServiceType.UNRAID -> R.drawable.mascot_unraid
+    ServiceType.LIDARR -> R.drawable.mascot_lidarr
+    ServiceType.BAZARR -> R.drawable.mascot_bazarr
+    ServiceType.SABNZBD -> R.drawable.mascot_sabnzbd
+    ServiceType.NZBGET -> R.drawable.mascot_nzbget
+    ServiceType.TRANSMISSION -> R.drawable.mascot_transmission
+    ServiceType.DELUGE -> R.drawable.mascot_deluge
+    ServiceType.JACKETT -> R.drawable.mascot_jackett
+    ServiceType.NZBHYDRA -> R.drawable.mascot_nzbhydra
+    ServiceType.PLEX -> R.drawable.mascot_plex
+    ServiceType.EMBY -> R.drawable.mascot_emby
+    ServiceType.TAUTULLI -> R.drawable.mascot_tautulli
+    ServiceType.TDARR -> R.drawable.mascot_tdarr
+    ServiceType.UPTIME_KUMA -> R.drawable.mascot_uptime_kuma
+    ServiceType.PORTAINER -> R.drawable.mascot_portainer
+    ServiceType.AUDIOBOOKSHELF -> R.drawable.mascot_audiobookshelf
     else -> R.drawable.mascot_rudder
 }
 
@@ -76,6 +91,21 @@ fun mascotName(t: ServiceType): String = when (t) {
     ServiceType.JELLYFIN -> "Jelly"
     ServiceType.JELLYSTAT -> "Hoot"
     ServiceType.UNRAID -> "Rackley"
+    ServiceType.LIDARR -> "Vinnie"
+    ServiceType.BAZARR -> "Subby"
+    ServiceType.SABNZBD -> "Crate"
+    ServiceType.NZBGET -> "Hopper"
+    ServiceType.TRANSMISSION -> "Sparky"
+    ServiceType.DELUGE -> "Drip"
+    ServiceType.JACKETT -> "Jack"
+    ServiceType.NZBHYDRA -> "Hydie"
+    ServiceType.PLEX -> "Chevvy"
+    ServiceType.EMBY -> "Emmy"
+    ServiceType.TAUTULLI -> "Tally"
+    ServiceType.TDARR -> "Cog"
+    ServiceType.UPTIME_KUMA -> "Kuma"
+    ServiceType.PORTAINER -> "Dock"
+    ServiceType.AUDIOBOOKSHELF -> "Paige"
     else -> t.label
 }
 
@@ -104,6 +134,7 @@ fun Mascot(t: ServiceType, size: Dp = 44.dp, wave: Int = 0, delayMs: Long = 0) {
 
 /** The animated character for [t], or null for services that don't have one yet (they get their icon). */
 fun rigOf(t: ServiceType): com.wellsey.rudder.ui.components.Rig? = with(com.wellsey.rudder.ui.components.MascotRigs) {
+    val MascotRigsMore = com.wellsey.rudder.ui.components.MascotRigsMore
     when (t) {
         ServiceType.SONARR -> sonarr
         ServiceType.RADARR -> radarr
@@ -113,6 +144,21 @@ fun rigOf(t: ServiceType): com.wellsey.rudder.ui.components.Rig? = with(com.well
         ServiceType.JELLYFIN -> jellyfin
         ServiceType.JELLYSTAT -> jellystat
         ServiceType.UNRAID -> unraid
+        ServiceType.LIDARR -> MascotRigsMore.lidarr
+        ServiceType.BAZARR -> MascotRigsMore.bazarr
+        ServiceType.SABNZBD -> MascotRigsMore.sabnzbd
+        ServiceType.NZBGET -> MascotRigsMore.nzbget
+        ServiceType.TRANSMISSION -> MascotRigsMore.transmission
+        ServiceType.DELUGE -> MascotRigsMore.deluge
+        ServiceType.JACKETT -> MascotRigsMore.jackett
+        ServiceType.NZBHYDRA -> MascotRigsMore.nzbhydra
+        ServiceType.PLEX -> MascotRigsMore.plex
+        ServiceType.EMBY -> MascotRigsMore.emby
+        ServiceType.TAUTULLI -> MascotRigsMore.tautulli
+        ServiceType.TDARR -> MascotRigsMore.tdarr
+        ServiceType.UPTIME_KUMA -> MascotRigsMore.uptime_kuma
+        ServiceType.PORTAINER -> MascotRigsMore.portainer
+        ServiceType.AUDIOBOOKSHELF -> MascotRigsMore.audiobookshelf
         else -> null
     }
 }

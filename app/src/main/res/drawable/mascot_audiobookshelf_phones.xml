@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the mascot designs; edit the source shapes, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="200" android:viewportHeight="200">
+    <path android:pathData="M52,100Q52,40 100,40Q148,40 148,100" android:strokeColor="#FF1A1D29" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M49,92h2a7,7 0 0,1 7,7v12a7,7 0 0,1 -7,7h-2a7,7 0 0,1 -7,-7v-12a7,7 0 0,1 7,-7Z" android:fillColor="#FF3A3F52" />
+    <path android:pathData="M149,92h2a7,7 0 0,1 7,7v12a7,7 0 0,1 -7,7h-2a7,7 0 0,1 -7,-7v-12a7,7 0 0,1 7,-7Z" android:fillColor="#FF3A3F52" />
+</vector>
