@@ -21,6 +21,8 @@ object TabletPrefs {
     /** "never", "charging" or "always". */
     val keepOn = MutableStateFlow("never")
     val dim = MutableStateFlow(false)
+    /** Tablet Home filling the whole screen: no tab bar, no system bars. */
+    val fullscreen = MutableStateFlow(false)
     val dimFrom = MutableStateFlow(23)
     val dimTo = MutableStateFlow(7)
     /** Bumped whenever a tile's size or timer changes, so the grid redraws. */
@@ -34,6 +36,7 @@ object TabletPrefs {
         mode.value = p.getString("mode", "auto")!!
         keepOn.value = p.getString("keepOn", "never")!!
         dim.value = p.getBoolean("dim", false)
+        fullscreen.value = p.getBoolean("fullscreen", false)
         dimFrom.value = p.getInt("dimFrom", 23)
         dimTo.value = p.getInt("dimTo", 7)
     }
@@ -46,6 +49,7 @@ object TabletPrefs {
 
     fun setMode(v: String) { mode.value = v; prefs?.edit()?.putString("mode", v)?.apply() }
     fun setKeepOn(v: String) { keepOn.value = v; prefs?.edit()?.putString("keepOn", v)?.apply() }
+    fun setFullscreen(v: Boolean) { fullscreen.value = v; prefs?.edit()?.putBoolean("fullscreen", v)?.apply() }
     fun setDim(v: Boolean) { dim.value = v; prefs?.edit()?.putBoolean("dim", v)?.apply() }
     fun setDimFrom(h: Int) { dimFrom.value = h; prefs?.edit()?.putInt("dimFrom", h)?.apply() }
     fun setDimTo(h: Int) { dimTo.value = h; prefs?.edit()?.putInt("dimTo", h)?.apply() }

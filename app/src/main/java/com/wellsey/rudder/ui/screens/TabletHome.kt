@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
@@ -165,6 +167,11 @@ fun TabletHome(vm: RudderViewModel, nav: Nav) {
                     Icon(Icons.Rounded.Dashboard, null, tint = if (editing) Palette.OnAccent else Palette.Text, modifier = Modifier.size(20.dp))
                     Text(if (editing) "Done" else "Edit layout", color = if (editing) Palette.OnAccent else Palette.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
                 }
+                // Full screen: hides the tab bar and Android's own bars; tap again (or Back) to leave.
+                val full by TabletPrefs.fullscreen.collectAsState()
+                Box(Modifier.padding(end = 10.dp).size(48.dp).press { TabletPrefs.setFullscreen(!full) }.glass(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Icon(if (full) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, if (full) "Leave full screen" else "Full screen", tint = Palette.Text)
+                }
                 Box(Modifier.size(48.dp).press { openSearch?.invoke() }.glass(RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Search, "Search everything", tint = Palette.Text)
                 }
@@ -211,7 +218,8 @@ fun TabletHome(vm: RudderViewModel, nav: Nav) {
             }
             Spacer(Modifier.height(20.dp))
             NowAndNext(vm, nav)
-            Spacer(Modifier.height(90.dp))
+            val fullNow by TabletPrefs.fullscreen.collectAsState()
+            Spacer(Modifier.height(if (fullNow) 24.dp else 90.dp))
         }
     }
 }

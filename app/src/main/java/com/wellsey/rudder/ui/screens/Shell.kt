@@ -321,8 +321,21 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                         }
                     }
                 }
-                com.wellsey.rudder.ui.components.UndoBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp))
-                BottomBar(sections, sectionOf(tab), { sec ->
+                // Tablet full screen: Home takes the whole display, with no tab bar or system bars.
+                val fullPref by com.wellsey.rudder.ui.components.TabletPrefs.fullscreen.collectAsState()
+                val full = fullPref && tab == Tab.Home && tabletLayout()
+                val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+                LaunchedEffect(full) {
+                    val w = activity?.window ?: return@LaunchedEffect
+                    val c = androidx.core.view.WindowCompat.getInsetsController(w, w.decorView)
+                    if (full) {
+                        c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                    } else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+                androidx.activity.compose.BackHandler(enabled = full) { com.wellsey.rudder.ui.components.TabletPrefs.setFullscreen(false) }
+                com.wellsey.rudder.ui.components.UndoBar(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (full) 16.dp else 92.dp))
+                if (!full) BottomBar(sections, sectionOf(tab), { sec ->
                     val current = sectionOf(tab)
                     tab = when {
                         // Tapping Server again goes back to its overview.
