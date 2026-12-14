@@ -419,12 +419,13 @@ private fun ServiceTile(vm: RudderViewModel, nav: Nav, s: ServiceConfig, size: T
 
     // A little party when something finishes: downloads stop, or a new episode or film lands.
     var party by remember { mutableIntStateOf(0) }
+    var partyKind by remember { mutableStateOf(Party.DownloadsDone) }
     var lastMood by remember { mutableStateOf(mood) }
     val gotIt = calendar.count { it.serviceId == s.id && it.hasFile }
     var lastGot by remember { mutableIntStateOf(-1) }
     LaunchedEffect(mood, gotIt) {
-        if (lastMood == Mood.Busy && mood == Mood.Ok) party++
-        if (lastGot >= 0 && gotIt > lastGot) party++
+        if (lastMood == Mood.Busy && mood == Mood.Ok && !(s.type == ServiceType.JELLYFIN || s.type == ServiceType.PLEX || s.type == ServiceType.EMBY)) { partyKind = Party.DownloadsDone; party++ }
+        if (lastGot >= 0 && gotIt > lastGot) { partyKind = Party.NewArrival; party++ }
         lastMood = mood
         lastGot = gotIt
     }
@@ -439,7 +440,7 @@ private fun ServiceTile(vm: RudderViewModel, nav: Nav, s: ServiceConfig, size: T
     ) {
         Column(Modifier.fillMaxSize().padding(16.dp).graphicsLayer { alpha = if (mood == Mood.Sleep) 0.62f else 1f }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MoodMascot(s.type, mood, if (big) 64.dp else 76.dp, s.id.hashCode(), party)
+                MoodMascot(s.type, mood, if (big) 64.dp else 76.dp, s.id.hashCode(), party, partyKind, signText(s, mine))
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(s.name, color = Palette.Text, fontWeight = FontWeight.ExtraBold, fontSize = tsp(18), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -473,127 +474,80 @@ private fun ServiceTile(vm: RudderViewModel, nav: Nav, s: ServiceConfig, size: T
 private fun moodColour(m: Mood) = when (m) { Mood.Ok -> Palette.Green; Mood.Busy -> Palette.Accent; Mood.Ask -> Palette.Amber; Mood.Alarm -> Palette.Red; Mood.Sleep -> Palette.Faint }
 private fun moodText(m: Mood) = when (m) { Mood.Ok -> "all good"; Mood.Busy -> "working"; Mood.Ask -> "waiting for you"; Mood.Alarm -> "needs a look"; Mood.Sleep -> "not answering" }
 
-/** Little things a happy mascot gets up to now and then, so the dashboard feels alive. */
-private enum class Fidget { Hop, Wiggle, Spin, Peek, Wave, Look, Stretch }
+/** Why a mascot is celebrating: a new episode or film arrived, or downloads finished. */
+private enum class Party { NewArrival, DownloadsDone }
 
 /**
- * The mascot acting out its mood: idle fidgets when all's well (hops, wiggles, a spin, a peek, a stretch),
- * bobbing while working, bouncing for your attention, shaking when something's wrong, breathing slowly
- * and dozing when unreachable, and a jump with confetti when something finishes. Tap it to say hello.
+ * The mascot acting out its mood with character moves (the same kind as the wave): a double wave when the
+ * dashboard opens, then looking around and winking now and then; holding up a sign and tapping when it's
+ * waiting for you; worried when something's wrong; asleep when unreachable; dancing while someone watches;
+ * jumping for joy or cheering when something finishes; a yawn in the evening; a spin and bow when tapped.
  */
 @Composable
-private fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: Int) {
-    val tx = remember { androidx.compose.animation.core.Animatable(0f) }
-    val ty = remember { androidx.compose.animation.core.Animatable(0f) }
-    val rot = remember { androidx.compose.animation.core.Animatable(0f) }
-    val rotY = remember { androidx.compose.animation.core.Animatable(0f) }
-    val sx = remember { androidx.compose.animation.core.Animatable(1f) }
-    val sy = remember { androidx.compose.animation.core.Animatable(1f) }
-    val confetti = remember { androidx.compose.animation.core.Animatable(0f) }
-    var wave by remember { mutableIntStateOf(0) }
-    var hello by remember { mutableIntStateOf(0) }
+private fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: Int, partyKind: Party, sign: String) {
+    val rig = remember(t) { rigOf(t) }
+    if (rig == null) { Mascot(t, size); return }
+    var move by remember { mutableStateOf<com.wellsey.rudder.ui.components.Move?>(null) }
+    val p = remember { androidx.compose.animation.core.Animatable(0f) }
+    var taps by remember { mutableIntStateOf(0) }
+    var greeted by remember { mutableStateOf(false) }
+    var seenParty by remember { mutableIntStateOf(party) }
+    var seenTaps by remember { mutableIntStateOf(0) }
     val rnd = remember(seed) { kotlin.random.Random(seed) }
-    val anim = rememberInfiniteTransition(label = "mood")
-    val loop by anim.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "loop")
+    val watcher = t == ServiceType.JELLYFIN || t == ServiceType.PLEX || t == ServiceType.EMBY || t == ServiceType.TAUTULLI || t == ServiceType.JELLYSTAT
+    val M = com.wellsey.rudder.ui.components.Move
 
-    suspend fun hop(height: Float = 16f) {
-        // Squash, stretch up, land, wobble back.
-        kotlinx.coroutines.coroutineScope {
-            launch { sx.animateTo(1.12f, tween(110)); sx.animateTo(0.92f, tween(160)); sx.animateTo(1.06f, tween(120)); sx.animateTo(1f, tween(160)) }
-            launch { sy.animateTo(0.86f, tween(110)); sy.animateTo(1.1f, tween(160)); sy.animateTo(0.92f, tween(120)); sy.animateTo(1f, tween(160)) }
-            launch { delay(90); ty.animateTo(-height, tween(220)); ty.animateTo(0f, tween(200)) }
+    suspend fun play(m: com.wellsey.rudder.ui.components.Move, times: Int = 1) {
+        move = m
+        repeat(times) {
+            p.snapTo(0f)
+            p.animateTo(1f, tween(m.ms, easing = LinearEasing))
         }
+        move = null
+        p.snapTo(0f)
     }
-    suspend fun wiggle() { repeat(3) { rot.animateTo(9f, tween(90)); rot.animateTo(-9f, tween(90)) }; rot.animateTo(0f, tween(90)) }
-    suspend fun spin() { rotY.animateTo(360f, tween(700)); rotY.snapTo(0f) }
-    suspend fun peek() { kotlinx.coroutines.coroutineScope { launch { sy.animateTo(0.7f, tween(220)) }; launch { ty.animateTo(10f, tween(220)) } }; delay(500)
-        kotlinx.coroutines.coroutineScope { launch { sy.animateTo(1.12f, tween(160)); sy.animateTo(1f, tween(140)) }; launch { ty.animateTo(-6f, tween(160)); ty.animateTo(0f, tween(140)) } } }
-    suspend fun look() { tx.animateTo(-5f, tween(300)); delay(400); tx.animateTo(5f, tween(500)); delay(400); tx.animateTo(0f, tween(300)) }
-    suspend fun stretch() { kotlinx.coroutines.coroutineScope { launch { sy.animateTo(1.14f, tween(500)) }; launch { sx.animateTo(0.92f, tween(500)) } }; delay(350)
-        kotlinx.coroutines.coroutineScope { launch { sy.animateTo(1f, tween(300)) }; launch { sx.animateTo(1f, tween(300)) } } }
 
-    // Mood behaviour.
-    LaunchedEffect(mood) {
-        tx.snapTo(0f); ty.snapTo(0f); rot.snapTo(0f); sx.snapTo(1f); sy.snapTo(1f)
+    LaunchedEffect(mood, party, taps) {
+        // Something just happened: that comes first.
+        if (taps != seenTaps) { seenTaps = taps; play(M.SpinBow) }
+        if (party != seenParty) { seenParty = party; if (partyKind == Party.NewArrival) play(M.JumpForJoy, 2) else play(M.Cheer) }
+        if (!greeted && mood != Mood.Sleep) {
+            greeted = true
+            delay(rnd.nextLong(1800))
+            play(M.DoubleWave)
+        }
         when (mood) {
-            Mood.Ok -> {
-                delay(1500L + rnd.nextLong(8000))
-                while (true) {
-                    when (Fidget.entries[rnd.nextInt(Fidget.entries.size)]) {
-                        Fidget.Hop -> hop()
-                        Fidget.Wiggle -> wiggle()
-                        Fidget.Spin -> spin()
-                        Fidget.Peek -> peek()
-                        Fidget.Wave -> wave++
-                        Fidget.Look -> look()
-                        Fidget.Stretch -> stretch()
+            Mood.Sleep -> { while (true) play(M.Asleep) }
+            Mood.Alarm -> { while (true) { play(M.Worried); delay(1200) } }
+            Mood.Ask -> { while (true) { play(M.HoldSign, 2); play(M.TapTap); delay(600) } }
+            Mood.Busy -> {
+                if (watcher) { while (true) { play(M.Dance, 2); delay(2500) } }
+                else { while (true) { delay(4000L + rnd.nextLong(4000)); play(M.LookAround) } }
+            }
+            Mood.Ok -> while (true) {
+                delay(8000L + rnd.nextLong(14000))
+                val evening = java.time.LocalTime.now().hour >= 21 || java.time.LocalTime.now().hour < 6
+                val r = rnd.nextInt(100)
+                play(
+                    when {
+                        evening && r < 30 -> M.Yawn
+                        r < 40 -> M.LookAround
+                        r < 75 -> M.Wink
+                        else -> M.DoubleWave
                     }
-                    delay(9000L + rnd.nextLong(14000))
-                }
+                )
             }
-            Mood.Ask -> while (true) { hop(10f); delay(250); hop(10f); wave++; delay(4500) }
-            Mood.Alarm -> while (true) {
-                repeat(4) { tx.animateTo(4f, tween(50)); tx.animateTo(-4f, tween(50)) }
-                tx.animateTo(0f, tween(50))
-                wave++
-                delay(4000)
-            }
-            Mood.Busy, Mood.Sleep -> {}
         }
-    }
-    // Something finished: a big jump, a spin and confetti.
-    LaunchedEffect(party) {
-        if (party == 0) return@LaunchedEffect
-        kotlinx.coroutines.coroutineScope {
-            launch { confetti.snapTo(0f); confetti.animateTo(1f, tween(1400, easing = LinearEasing)); confetti.snapTo(0f) }
-            launch { hop(26f); spin(); wave++ }
-        }
-    }
-    // Tapped: a giggle and a wave.
-    LaunchedEffect(hello) {
-        if (hello == 0) return@LaunchedEffect
-        kotlinx.coroutines.coroutineScope { launch { hop(12f) }; launch { wiggle() } }
-        wave++
+        Unit
     }
 
-    val colours = listOf(Palette.Accent, Palette.Green, Palette.Amber, Color(0xFF7FB2FF), Color(0xFFFF8FB1))
-    Box(Modifier.size(size).press { hello++ }) {
-        Box(Modifier.graphicsLayer {
-            val d = density
-            translationX = tx.value * d
-            translationY = ty.value * d + when (mood) { Mood.Busy -> -kotlin.math.sin(loop * 6.2832f * 2) * 5f * d; else -> 0f }
-            rotationZ = rot.value + if (mood == Mood.Busy) kotlin.math.sin(loop * 6.2832f) * 3f else 0f
-            rotationY = rotY.value
-            val breathe = if (mood == Mood.Sleep) 1f + kotlin.math.sin(loop * 6.2832f) * 0.03f else 1f
-            scaleX = sx.value * breathe
-            scaleY = sy.value * breathe
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.9f)
-        }) { Mascot(t, size, wave = wave) }
-        if (confetti.value > 0f) androidx.compose.foundation.Canvas(Modifier.size(size)) {
-            val p = confetti.value
-            val r = kotlin.random.Random(party * 31 + seed)
-            repeat(16) { i ->
-                val a = r.nextFloat() * 6.2832f
-                val v = this.size.width * (0.45f + r.nextFloat() * 0.5f)
-                val x = center.x + kotlin.math.cos(a) * v * p
-                val y = center.y + kotlin.math.sin(a) * v * p - this.size.height * 0.3f * p + this.size.height * 0.9f * p * p
-                drawCircle(colours[i % colours.size].copy(alpha = 1f - p), radius = 3.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x, y))
-            }
-        }
-        if (mood == Mood.Alarm || mood == Mood.Ask) Box(
-            Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(if (mood == Mood.Alarm) Palette.Red else Palette.Amber), contentAlignment = Alignment.Center
-        ) { Text(if (mood == Mood.Alarm) "!" else "?", color = Color(0xFF2A0A0A), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp) }
-        if (mood == Mood.Sleep) Text(
-            "z", color = Palette.Dim, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp,
-            modifier = Modifier.align(Alignment.TopEnd).graphicsLayer {
-                alpha = kotlin.math.sin(loop * 3.1416f)
-                translationX = loop * 8f * density
-                translationY = -loop * 12f * density
-            }
-        )
+    Box(Modifier.size(size).press { taps++ }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).clip(CircleShape).background(Color(t.colour).copy(alpha = 0.16f)))
+        val m = move
+        if (m != null) com.wellsey.rudder.ui.components.MovingMascot(rig, m, p.value, size, sign)
+        else com.wellsey.rudder.ui.components.RigView(rig, size, 0f)
     }
 }
-
 
 /** What a wide, tall or large tile shows under its header. */
 @Composable
@@ -901,5 +855,17 @@ private fun Gauge(label: String, value: Float, sub: String, modifier: Modifier) 
             Box(Modifier.fillMaxWidth(value.coerceIn(0f, 1f)).height(5.dp).background(c))
         }
         Text(sub, color = Palette.Faint, fontSize = tsp(11), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+
+/** What a mascot's sign says when it's waiting for you. */
+private fun signText(s: ServiceConfig, mine: List<Attn>): String {
+    val a = mine.firstOrNull { it.level == Need.Ask } ?: return ""
+    val n = Regex("""^\d+""").find(a.text)?.value
+    return when (s.type) {
+        ServiceType.SEERR -> if (n != null) "$n new\nrequests" else "New\nrequest"
+        ServiceType.SONARR, ServiceType.RADARR -> "Help\nplease!"
+        else -> "Hey!"
     }
 }
