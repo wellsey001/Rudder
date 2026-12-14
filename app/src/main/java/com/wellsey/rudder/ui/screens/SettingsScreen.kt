@@ -106,6 +106,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
     val accent by Looks.accent.collectAsState()
 
     var alerts by remember { mutableStateOf(RequestAlerts.enabled(ctx)) }
+    var stab by remember { mutableStateOf(SettingsTab.last) }
     val hasSeerr = services.any { it.type == ServiceType.SEERR }
 
     GlassBackground(Modifier.blockTouches()) {
@@ -116,9 +117,14 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
         item {
             IconButton(onClick = nav.back) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Palette.Text) }
             ScreenTitle("Settings")
+            // Settings is split into tabs so each part stays short.
+            Row(Modifier.padding(bottom = 6.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                STab.entries.forEach { t -> Pill(t.label, stab == t) { stab = t; SettingsTab.last = t } }
+            }
+            Text(stab.blurb, color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
         }
-        item { SectionHeader("Services") }
-        items(services, key = { it.id }) { s ->
+        if (stab == STab.Services) item { SectionHeader("Services") }
+        if (stab == STab.Services) items(services, key = { it.id }) { s ->
             val st = status[s.id]
             val line = when {
                 !s.type.ready -> "Saved · support coming in a later update"
@@ -139,7 +145,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 Icon(Icons.Rounded.ChevronRight, null, tint = Palette.Faint)
             }
         }
-        item {
+        if (stab == STab.Services) item {
             Row(
                 Modifier.press { nav.open(Route.EditService(null)) }.fillMaxWidth().glass().padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -163,8 +169,8 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
             }
         }
 
-        item { SectionHeader("Notifications") }
-        item {
+        if (stab == STab.Alerts || stab == STab.Automation) item { SectionHeader(if (stab == STab.Alerts) "Notifications" else "Automation") }
+        if (stab == STab.Alerts) item {
             Row(
                 Modifier.press(enabled = hasSeerr) {
                     alerts = !alerts
@@ -191,12 +197,13 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
             }
         }
 
-        item {
+        if (stab == STab.Alerts || stab == STab.Automation) item {
             val hasArr = services.any { it.type.isArr }
             val hasQbit = services.any { it.type == ServiceType.QBITTORRENT }
             var ready by remember { mutableStateOf(DownloadAlerts.readyEnabled(ctx)) }
             var torrent by remember { mutableStateOf(DownloadAlerts.torrentEnabled(ctx)) }
             Column(Modifier.padding(top = 10.dp)) {
+                if (stab == STab.Alerts) {
                 ToggleRow(
                     "Ready to watch",
                     if (hasArr) "When Sonarr or Radarr finishes importing a new episode or film" else "Add Sonarr or Radarr to use this",
@@ -214,12 +221,14 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                     torrent = it
                     DownloadAlerts.setTorrent(ctx, it)
                 }
+                }
                 val hasUnraid = services.any { it.type == ServiceType.UNRAID }
                 val hasJellyfin = services.any { it.type == ServiceType.JELLYFIN || it.type == ServiceType.EMBY || it.type == ServiceType.PLEX }
                 var problems by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.problemsEnabled(ctx)) }
                 var stuck by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.stuckEnabled(ctx)) }
                 var watching by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.watchingEnabled(ctx)) }
                 var autoFix by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.autoFixEnabled(ctx)) }
+                if (stab == STab.Alerts) {
                 Spacer(Modifier.height(10.dp))
                 ToggleRow(
                     "Downloads that need a hand",
@@ -229,6 +238,8 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                     stuck = it
                     com.wellsey.rudder.notify.ServerAlerts.setStuck(ctx, it)
                 }
+                }
+                if (stab == STab.Automation) {
                 Spacer(Modifier.height(10.dp))
                 ToggleRow(
                     "Fix stuck imports for me",
@@ -257,6 +268,8 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                         Pill(if (d == 1) "1 day" else "$d days", deadDays == d) { deadDays = d; com.wellsey.rudder.notify.DeadDownloads.setDays(ctx, d) }
                     }
                 }
+                }
+                if (stab == STab.Alerts) {
                 Spacer(Modifier.height(10.dp))
                 ToggleRow(
                     "Server problems",
@@ -299,14 +312,17 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 if (daily) TextButton(onClick = {
                     dailyScope.launch { runCatching { com.wellsey.rudder.notify.DailySummary.send(ctx) } }
                 }) { Text("Send one now") }
+                }
+                if (stab == STab.Automation) {
                 Spacer(Modifier.height(10.dp))
                 TidySettings(nav, hasArr, hasJellyfin, services.any { it.type == ServiceType.SEERR })
+                }
 
             }
         }
 
-        item { SectionHeader("Look") }
-        item {
+        if (stab == STab.Look) item { SectionHeader("Look") }
+        if (stab == STab.Look) item {
             Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
                 Text("Mode", color = Palette.Dim, fontSize = 13.sp)
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -325,15 +341,15 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
             }
         }
 
-        item { SectionHeader("Security") }
-        item { LockCard() }
+        if (stab == STab.Look) item { SectionHeader("Security") }
+        if (stab == STab.Look) item { LockCard() }
 
-        item { SectionHeader("Backup") }
-        item { BackupCard() }
+        if (stab == STab.About) item { SectionHeader("Backup") }
+        if (stab == STab.About) item { BackupCard() }
 
-        item { SectionHeader("About") }
-        item { UpdateCard(vm) }
-        item {
+        if (stab == STab.About) item { SectionHeader("About") }
+        if (stab == STab.About) item { UpdateCard(vm) }
+        if (stab == STab.About) item {
             Row(
                 Modifier.padding(top = 10.dp).press { nav.open(Route.Problems) }.fillMaxWidth().glass().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -984,3 +1000,16 @@ private fun TidySettings(nav: Nav, hasArr: Boolean, hasServer: Boolean, hasSeerr
         )
     }
 }
+
+
+/** Settings' tabs. */
+enum class STab(val label: String, val blurb: String) {
+    Services("Services", "Your apps, their addresses and keys"),
+    Alerts("Alerts", "What Rudder tells you about"),
+    Automation("Automation", "What Rudder sorts out for you in the background"),
+    Look("Look & lock", "Colours, and locking the app"),
+    About("About", "Backups, updates and problem reports"),
+}
+
+/** Remembers the last Settings tab while the app's open. */
+object SettingsTab { var last = STab.Services }
