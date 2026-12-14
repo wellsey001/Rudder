@@ -159,14 +159,22 @@ object ServerAlerts {
         }
 
         if (watchingEnabled(ctx)) {
-            services.filter { it.type == ServiceType.JELLYFIN }.forEach { s ->
+            services.filter { it.type == ServiceType.PLEX }.forEach { s ->
+                val playing = runCatching { com.wellsey.rudder.data.PlexClient(s).overview().playing }.getOrDefault(emptyList())
+                val keys = playing.map { "watch:${s.id}:${it.user}:${it.title}:${it.detail}" }
+                now += keys
+                playing.filterIndexed { i, _ -> keys[i] !in before }.forEach { w ->
+                    post(ctx, ServiceType.PLEX, "${w.user} is watching ${w.title}", listOf(listOf(w.detail, "on ${w.player}").filter { it.isNotBlank() && it != "on " }.joinToString(" · ")), "Watch", "watch:${s.id}:${w.user}")
+                }
+            }
+            services.filter { it.type == ServiceType.JELLYFIN || it.type == ServiceType.EMBY }.forEach { s ->
                 val playing = runCatching { JellyfinClient(s).sessions() }.getOrDefault(emptyList()).filter { it.playing != null }
                 val keys = playing.map { "watch:${s.id}:${it.id}:${it.playing!!.id}" }
                 now += keys
                 val fresh = playing.filterIndexed { i, _ -> keys[i] !in before }
                 fresh.forEach { w ->
                     val item = w.playing!!
-                    post(ctx, ServiceType.JELLYFIN, "${w.user} is watching ${item.series ?: item.name}", listOf(listOfNotNull(if (item.series != null) item.label else null, "on ${w.device}").joinToString(" · ")), "Watch", "watch:${s.id}:${w.id}")
+                    post(ctx, s.type, "${w.user} is watching ${item.series ?: item.name}", listOf(listOfNotNull(if (item.series != null) item.label else null, "on ${w.device}").joinToString(" · ")), "Watch", "watch:${s.id}:${w.id}")
                 }
             }
         }

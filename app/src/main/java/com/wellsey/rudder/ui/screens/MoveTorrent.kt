@@ -14,6 +14,8 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -55,7 +57,11 @@ private fun join(a: String, b: String): String = a.trimEnd('/') + "/" + b.trim('
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MoveTorrentSheet(vm: RudderViewModel, t: Torrent, onDone: (String?) -> Unit, onClose: () -> Unit) {
+fun MoveTorrentSheet(vm: RudderViewModel, list: List<Torrent>, onDone: (String?) -> Unit, onClose: () -> Unit) {
+    val t = list.first()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var recent by remember { mutableStateOf(MoveSpots.recent(ctx)) }
+    var starred by remember { mutableStateOf(MoveSpots.starred(ctx)) }
     val svc = remember(t.serviceId) { ServiceStore.get(t.serviceId) }
     val client = remember(svc) { svc?.let { TorrentClient.of(it) } }
     // If the torrent app can't list folders, borrow Sonarr's (or Radarr's) view of the server.
@@ -89,9 +95,16 @@ fun MoveTorrentSheet(vm: RudderViewModel, t: Torrent, onDone: (String?) -> Unit,
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = Palette.Bg) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-            Text("Move files", color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Text(t.name, color = Palette.Dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (t.savePath.isNotBlank()) Text("Now in ${t.savePath}", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(if (list.size == 1) "Move files" else "Move ${list.size} torrents", color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(if (list.size == 1) t.name else list.joinToString(", ") { it.name }, color = Palette.Dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (list.size == 1 && t.savePath.isNotBlank()) Text("Now in ${t.savePath}", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            // Starred and recent places, so the usual spots are one tap.
+            val spots = (starred.sorted() + recent.filter { it !in starred }).take(10)
+            if (spots.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(spots) { p ->
+                    com.wellsey.rudder.ui.components.Pill((if (p in starred) "★ " else "") + p.trimEnd('/').substringAfterLast('/').ifBlank { p }, path == p) { path = p }
+                }
+            }
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 com.wellsey.rudder.ui.components.IconButton(onClick = { path = parentOf(path) }, enabled = path != "/") {
                     Icon(Icons.Rounded.ArrowUpward, "Up a folder", tint = if (path != "/") Palette.Text else Palette.Faint)
@@ -100,6 +113,12 @@ fun MoveTorrentSheet(vm: RudderViewModel, t: Torrent, onDone: (String?) -> Unit,
                     path, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).press { typing = true }
                 )
+                com.wellsey.rudder.ui.components.IconButton(onClick = {
+                    MoveSpots.star(ctx, path, path !in starred)
+                    starred = MoveSpots.starred(ctx)
+                }, enabled = path != "/") {
+                    Icon(if (path in starred) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (path in starred) "Unstar this folder" else "Star this folder", tint = if (path in starred) Palette.Amber else Palette.Faint)
+                }
                 com.wellsey.rudder.ui.components.IconButton(onClick = { naming = true }) {
                     Icon(Icons.Rounded.CreateNewFolder, "New folder", tint = Palette.Accent)
                 }
@@ -128,7 +147,7 @@ fun MoveTorrentSheet(vm: RudderViewModel, t: Torrent, onDone: (String?) -> Unit,
         Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onClose) { Text("Cancel") }
             Row(Modifier.weight(1f)) {}
-            val same = path.trimEnd('/') == t.savePath.trimEnd('/')
+            val same = list.all { path.trimEnd('/') == it.savePath.trimEnd('/') }
             Row(
                 Modifier.press(enabled = !same && path != "/") { confirm = true }
                     .then(if (!same && path != "/") Modifier.glass(androidx.compose.foundation.shape.RoundedCornerShape(50), Palette.Accent.copy(alpha = 0.35f)) else Modifier.glass(androidx.compose.foundation.shape.RoundedCornerShape(50)))
@@ -188,7 +207,7 @@ fun MoveTorrentSheet(vm: RudderViewModel, t: Torrent, onDone: (String?) -> Unit,
             title = { Text("Move here?") },
             text = {
                 Text(
-                    "${t.name}\n\nto $path\n\nThe torrent keeps seeding from the new place. Sonarr and Radarr won't track it if you move it out of their download folder.",
+                    "${if (list.size == 1) t.name else "${list.size} torrents"}\n\nto $path\n\n${if (list.map { it.serviceId }.distinct().size > 1) "They're in different torrent apps, so check this folder means the same place in each. " else ""}The torrent keeps seeding from the new place. Sonarr and Radarr won't track it if you move it out of their download folder.",
                     color = Palette.Dim, fontSize = 14.sp
                 )
             },
@@ -196,11 +215,28 @@ fun MoveTorrentSheet(vm: RudderViewModel, t: Torrent, onDone: (String?) -> Unit,
                 TextButton(onClick = {
                     confirm = false
                     val dest = path
-                    vm.torrentAct(t.serviceId, onDone) { it.move(t.hash, dest) }
+                    MoveSpots.used(ctx, dest)
+                    list.groupBy { it.serviceId }.forEach { (sid, group) -> vm.torrentAct(sid, onDone) { c -> group.forEach { c.move(it.hash, dest) } } }
                     onClose()
                 }) { Text("Move") }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
         )
+    }
+}
+
+
+/** Places you move torrents to: the last few used, and any you've starred. */
+object MoveSpots {
+    private fun p(ctx: android.content.Context) = ctx.getSharedPreferences("move_spots", android.content.Context.MODE_PRIVATE)
+    fun recent(ctx: android.content.Context): List<String> = p(ctx).getString("recent", "")!!.split('\n').filter { it.isNotBlank() }
+    fun starred(ctx: android.content.Context): Set<String> = p(ctx).getStringSet("starred", emptySet())!!
+    fun used(ctx: android.content.Context, path: String) {
+        val list = (listOf(path) + recent(ctx).filter { it != path }).take(6)
+        p(ctx).edit().putString("recent", list.joinToString("\n")).apply()
+    }
+    fun star(ctx: android.content.Context, path: String, on: Boolean) {
+        val now = starred(ctx).toMutableSet().apply { if (on) add(path) else remove(path) }
+        p(ctx).edit().putStringSet("starred", now).apply()
     }
 }

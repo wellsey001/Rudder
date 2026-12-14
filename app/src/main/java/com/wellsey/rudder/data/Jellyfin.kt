@@ -2,6 +2,7 @@ package com.wellsey.rudder.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -94,24 +95,47 @@ class JellyfinClient(private val s: ServiceConfig) {
         return "$base/web/#/details?id=${hit.optString("Id")}" + if (server.isNotBlank()) "&serverId=$server" else ""
     }
 
+    /** One person on this server: what they've fully watched (and when) and what they've favourited. */
+    data class UserWatch(val name: String, val watched: Map<String, Instant?>, val favourites: Set<String>)
+
+    private fun keysOf(o: JSONObject): List<String> = buildList {
+        val ids = o.optJSONObject("ProviderIds")
+        ids?.optString("Tmdb")?.takeIf { it.isNotBlank() }?.let { add("tmdb:$it") }
+        ids?.optString("Tvdb")?.takeIf { it.isNotBlank() }?.let { add("tvdb:$it") }
+        add("title:${o.optString("Name").lowercase()}|${o.optInt("ProductionYear")}")
+    }
+
+    private suspend fun itemsFor(uid: String, filter: String): List<JSONObject> {
+        val a = JSONObject(call("GET", "/Users/$uid/Items?$filter&Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProviderIds,ProductionYear&EnableImages=false"))
+            .optJSONArray("Items") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }
+    }
+
+    /** Everyone on the server, with what they've watched and favourited. */
+    suspend fun everyone(): List<UserWatch> = coroutineScope {
+        val users = JSONArray(call("GET", "/Users"))
+        (0 until users.length()).map { users.getJSONObject(it) }.map { u ->
+            async {
+                val uid = u.optString("Id")
+                val watched = HashMap<String, Instant?>()
+                itemsFor(uid, "IsPlayed=true").forEach { o ->
+                    val last = o.optJSONObject("UserData")?.optString("LastPlayedDate")?.takeIf { it.isNotBlank() && it != "null" }
+                        ?.let { runCatching { Instant.parse(it.replace(Regex("(\\.\\d{3})\\d+"), "$1")) }.getOrNull() }
+                    keysOf(o).forEach { k -> watched[k] = last }
+                }
+                val favs = runCatching { itemsFor(uid, "IsFavorite=true") }.getOrDefault(emptyList()).flatMap(::keysOf).toSet()
+                UserWatch(u.optString("Name"), watched, favs)
+            }
+        }.awaitAll()
+    }
+
     /**
-     * Films and whole shows that have been watched, keyed by "tmdb:123" / "tvdb:456" / "title:name|year",
-     * with when they were last played (null if Jellyfin doesn't say).
+     * Films and whole shows anyone has watched, keyed by "tmdb:123" / "tvdb:456" / "title:name|year",
+     * with when they were last played (null if the server doesn't say).
      */
     suspend fun watched(): Map<String, Instant?> {
-        val (uid, _) = user()
-        val a = JSONObject(call("GET", "/Users/$uid/Items?IsPlayed=true&Recursive=true&IncludeItemTypes=Movie,Series&Fields=ProviderIds,ProductionYear&EnableImages=false"))
-            .optJSONArray("Items") ?: return emptyMap()
         val out = HashMap<String, Instant?>()
-        for (i in 0 until a.length()) {
-            val o = a.getJSONObject(i)
-            val last = o.optJSONObject("UserData")?.optString("LastPlayedDate")?.takeIf { it.isNotBlank() && it != "null" }
-                ?.let { runCatching { Instant.parse(it.replace(Regex("(\\.\\d{3})\\d+"), "$1")) }.getOrNull() }
-            val ids = o.optJSONObject("ProviderIds")
-            ids?.optString("Tmdb")?.takeIf { it.isNotBlank() }?.let { out["tmdb:$it"] = last }
-            ids?.optString("Tvdb")?.takeIf { it.isNotBlank() }?.let { out["tvdb:$it"] = last }
-            out["title:${o.optString("Name").lowercase()}|${o.optInt("ProductionYear")}"] = last
-        }
+        everyone().forEach { u -> u.watched.forEach { (k, v) -> val c = out[k]; out[k] = if (c == null || (v != null && v.isAfter(c))) v else c } }
         return out
     }
 

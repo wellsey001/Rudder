@@ -60,6 +60,15 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handle(i: Intent?) {
+        if (i?.action == Intent.ACTION_SEND) {
+            val text = i.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+            if (text.isNotBlank()) openTab = OpenTab("Home", route = com.wellsey.rudder.ui.screens.Route.Shared(text))
+            return
+        }
+        if (i?.getStringExtra(EXTRA_TAB) == "Search") {
+            openTab = OpenTab("Home", route = com.wellsey.rudder.ui.screens.Route.Search)
+            return
+        }
         i?.getStringExtra(EXTRA_TAB)?.let { t ->
             openTab = OpenTab(t, route = i.getStringExtra(EXTRA_ITEM)?.let { com.wellsey.rudder.ui.screens.Route.Detail(it) })
         }

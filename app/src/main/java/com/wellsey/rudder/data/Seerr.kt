@@ -104,6 +104,28 @@ class SeerrClient(private val s: ServiceConfig) {
         (0 until arr.length()).map { arr.getJSONObject(it) }.map { r -> async { parse(r) } }.awaitAll()
     }
 
+    /** Something asked for through Seerr, light enough to fetch hundreds at once (no posters). */
+    data class Asked(val tv: Boolean, val tmdbId: Int, val tvdbId: Int, val mediaId: Int, val requesters: Set<String>)
+
+    /** Everything that's been requested, with every name the people who asked go by. */
+    suspend fun asked(): List<Asked> {
+        val o = JSONObject(call("GET", "/api/v1/request?take=1000&skip=0&sort=added&filter=all"))
+        val arr = o.optJSONArray("results") ?: JSONArray()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull { r ->
+            val media = r.optJSONObject("media") ?: return@mapNotNull null
+            val by = r.optJSONObject("requestedBy")
+            val names = listOf("displayName", "jellyfinUsername", "plexUsername", "username", "email")
+                .mapNotNull { k -> by?.optString(k)?.takeIf { it.isNotBlank() && it != "null" }?.lowercase() }.toSet()
+            val tv = (r.optString("type").ifBlank { media.optString("mediaType") }) == "tv"
+            Asked(tv, media.optInt("tmdbId"), media.optInt("tvdbId"), media.optInt("id"), names)
+        }.groupBy { "${it.tv}:${it.tmdbId}" }.map { (_, g) -> g.first().copy(requesters = g.flatMap { it.requesters }.toSet()) }
+    }
+
+    /** Forgets [mediaId] in Seerr, so it shows as not available and can be requested again. */
+    suspend fun clearMedia(mediaId: Int) {
+        call("DELETE", "/api/v1/media/$mediaId")
+    }
+
     private suspend fun parse(r: JSONObject): SeerrRequest {
         val media = r.optJSONObject("media") ?: JSONObject()
         val tv = (r.optString("type").ifBlank { media.optString("mediaType") }) == "tv"
@@ -146,6 +168,12 @@ class SeerrClient(private val s: ServiceConfig) {
     /** [path] is trending, movies, tv or movies/upcoming. */
     suspend fun discover(path: String, page: Int = 1): List<SeerrMedia> =
         media(JSONObject(call("GET", "/api/v1/discover/$path?page=$page")).optJSONArray("results"))
+
+    /** One film or show by its TMDB id, with whether it's been requested. */
+    suspend fun byTmdb(tv: Boolean, tmdbId: Int): SeerrMedia? {
+        val o = JSONObject(call("GET", "/api/v1/${if (tv) "tv" else "movie"}/$tmdbId")).put("mediaType", if (tv) "tv" else "movie")
+        return media(JSONArray().put(o)).firstOrNull()
+    }
 
     suspend fun search(query: String): List<SeerrMedia> {
         // Seerr wants %20 for spaces, not +.

@@ -19,22 +19,38 @@ data class SpaceReport(
 
 /** Finds things worth deleting: watched films and shows, the biggest items, copies kept twice, and poor-quality files. */
 object Space {
+    /** What's been watched on every media server you've added (Jellyfin, Emby, Plex), newest play wins. */
+    suspend fun watchedEverywhere(): Pair<Map<String, Instant?>, String?> = coroutineScope {
+        val servers = ServiceStore.services.value.filter { it.type == ServiceType.JELLYFIN || it.type == ServiceType.EMBY || it.type == ServiceType.PLEX }
+        if (servers.isEmpty()) return@coroutineScope emptyMap<String, Instant?>() to "Add Jellyfin, Emby or Plex to see what's been watched."
+        val failed = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val maps = servers.map { s ->
+            async {
+                runCatching { if (s.type == ServiceType.PLEX) PlexClient(s).watched() else JellyfinClient(s).watched() }
+                    .onFailure { failed += s.name }.getOrDefault(emptyMap())
+            }
+        }.awaitAll()
+        val all = HashMap<String, Instant?>()
+        maps.forEach { m -> m.forEach { (k, v) -> val cur = all[k]; all[k] = if (cur == null || (v != null && v.isAfter(cur))) v else cur } }
+        all to failed.takeIf { it.isNotEmpty() }?.let { "Couldn't ask ${it.joinToString()} what's been watched." }
+    }
+
+    /** Whether [m] has been watched, and when it was last played. */
+    fun watchedInfo(m: Media, watched: Map<String, Instant?>): Pair<Boolean, Instant?> {
+        val keys = buildList {
+            m.raw.optInt("tmdbId").takeIf { it > 0 }?.let { add("tmdb:$it") }
+            m.raw.optInt("tvdbId").takeIf { it > 0 }?.let { add("tvdb:$it") }
+            add("title:${m.title.lowercase()}|${m.year}")
+        }
+        val hit = keys.firstOrNull { it in watched } ?: return false to null
+        return true to watched[hit]
+    }
+
     suspend fun scan(library: List<Media>): SpaceReport = coroutineScope {
         val onDisk = library.filter { it.inLibrary && it.sizeOnDisk > 0 && it.kind != Kind.MUSIC }
-        val jf = ServiceStore.services.value.filter { it.type == ServiceType.JELLYFIN }
-        var note: String? = if (jf.isEmpty()) "Add Jellyfin to see what's been watched." else null
-        val watched = jf.map { s -> async { runCatching { JellyfinClient(s).watched() }.onFailure { note = "Couldn't ask ${s.name} what's been watched." }.getOrDefault(emptyMap()) } }
-            .awaitAll().fold(HashMap<String, Instant?>()) { acc, m -> acc.putAll(m); acc }
+        val (watched, note) = watchedEverywhere()
 
-        fun watchKey(m: Media): Pair<Boolean, Instant?> {
-            val keys = buildList {
-                m.raw.optInt("tmdbId").takeIf { it > 0 }?.let { add("tmdb:$it") }
-                m.raw.optInt("tvdbId").takeIf { it > 0 }?.let { add("tvdb:$it") }
-                add("title:${m.title.lowercase()}|${m.year}")
-            }
-            val hit = keys.firstOrNull { it in watched } ?: return false to null
-            return true to watched[hit]
-        }
+        fun watchKey(m: Media) = watchedInfo(m, watched)
 
         val watchedItems = onDisk.mapNotNull { m ->
             val (seen, last) = watchKey(m)

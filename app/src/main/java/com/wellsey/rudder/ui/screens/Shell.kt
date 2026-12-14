@@ -179,7 +179,9 @@ object TabPrefs {
 /** Screens that slide over the tabs. */
 sealed interface Route {
     data class Detail(val key: String) : Route
-    data class Add(val kind: Kind) : Route
+    data class Add(val kind: Kind, val query: String = "") : Route
+    /** Something shared into Rudder from another app (a link or a title). */
+    data class Shared(val text: String) : Route
     data class EditService(val id: String?) : Route
     data object Settings : Route
     data class Season(val key: String, val season: Int) : Route
@@ -339,7 +341,8 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
         ) { r ->
             when (r) {
                 is Route.Detail -> DetailScreen(vm, r.key, nav)
-                is Route.Add -> AddScreen(vm, r.kind, nav)
+                is Route.Add -> AddScreen(vm, r.kind, nav, r.query)
+                is Route.Shared -> SharedScreen(vm, r.text, nav)
                 is Route.EditService -> EditServiceScreen(vm, r.id, nav)
                 Route.Settings -> SettingsScreen(vm, nav)
                 is Route.Season -> SeasonScreen(vm, r.key, r.season, nav)

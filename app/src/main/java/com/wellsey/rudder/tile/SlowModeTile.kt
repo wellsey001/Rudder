@@ -1,61 +1,32 @@
 package com.wellsey.rudder.tile
 
 import android.service.quicksettings.Tile
-import android.service.quicksettings.TileService
-import com.wellsey.rudder.data.QbitClient
+import com.wellsey.rudder.R
 import com.wellsey.rudder.data.ServiceStore
-import com.wellsey.rudder.data.ServiceType
-import kotlinx.coroutines.CoroutineScope
+import com.wellsey.rudder.data.TorrentClient
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** A quick settings tile that turns qBittorrent's slow mode (alternative speed limits) on and off. */
-class SlowModeTile : TileService() {
-    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-
-    private fun qbit() = ServiceStore.services.value.firstOrNull { it.type == ServiceType.QBITTORRENT }
-
-    override fun onStartListening() {
-        super.onStartListening()
-        ServiceStore.init(applicationContext)
-        refresh()
+/** Turn every torrent app's slow (alternative) speed on or off. Active = slow mode on. */
+class SlowModeTile : com.wellsey.rudder.tiles.RudderTile() {
+    override suspend fun refresh() {
+        val torrents = ServiceStore.services.value.mapNotNull { TorrentClient.of(it) }
+        if (torrents.isEmpty()) return unavailable("Slow mode", "No torrent app")
+        val slow = withContext(Dispatchers.IO) { torrents.any { c -> runCatching { c.transfer().altSpeed }.getOrDefault(false) } }
+        show(slow, "Slow mode", if (slow) "On" else "Off", R.drawable.ic_tile_slow)
     }
 
     override fun onClick() {
         super.onClick()
-        val s = qbit() ?: return show(Tile.STATE_UNAVAILABLE, "Add qBittorrent")
-        show(qsTile?.state ?: Tile.STATE_INACTIVE, "Switching…")
+        val wantSlow = qsTile?.state != Tile.STATE_ACTIVE
+        show(wantSlow, "Slow mode", "…", R.drawable.ic_tile_slow)
         scope.launch {
-            val ok = runCatching { QbitClient(s).toggleAltSpeed() }.isSuccess
-            if (ok) refresh() else show(Tile.STATE_UNAVAILABLE, "Can't reach it")
-        }
-    }
-
-    private fun refresh() {
-        val s = qbit() ?: return show(Tile.STATE_UNAVAILABLE, "Add qBittorrent")
-        scope.launch {
-            val t = runCatching { QbitClient(s).transfer() }.getOrNull()
-            when {
-                t == null -> show(Tile.STATE_UNAVAILABLE, "Can't reach it")
-                t.altSpeed -> show(Tile.STATE_ACTIVE, "On")
-                else -> show(Tile.STATE_INACTIVE, "Off")
+            val torrents = ServiceStore.services.value.mapNotNull { TorrentClient.of(it) }
+            withContext(Dispatchers.IO) {
+                torrents.forEach { c -> runCatching { if (c.transfer().altSpeed != wantSlow) c.toggleAltSpeed() } }
             }
+            refresh()
         }
-    }
-
-    private fun show(state: Int, subtitle: String) {
-        val tile = qsTile ?: return
-        tile.state = state
-        tile.label = "Slow mode"
-        tile.subtitle = subtitle
-        tile.updateTile()
-    }
-
-    override fun onDestroy() {
-        scope.cancel()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        super.onDestroy()
     }
 }

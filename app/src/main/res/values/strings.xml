@@ -3,4 +3,8 @@
     <string name="widget_downloads">Downloads: speeds and progress</string>
     <string name="widget_upcoming">Coming up: next episodes and films</string>
     <string name="widget_server">Server: Unraid and who\'s watching</string>
+    <string name="shortcut_downloads">Downloads</string>
+    <string name="shortcut_requests">Requests</string>
+    <string name="shortcut_calendar">Calendar</string>
+    <string name="shortcut_search">Search</string>
 </resources>

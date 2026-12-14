@@ -208,6 +208,8 @@ class RequestWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         runCatching { DownloadAlerts.check(ctx) }
         runCatching { ServerAlerts.check(ctx) }
         runCatching { DailySummary.maybeSend(ctx) }
+        runCatching { Tidy.check(ctx) }
+        runCatching { DeadDownloads.check(ctx) }
         runCatching { com.wellsey.rudder.widget.WidgetData.refresh(ctx) }
         return Result.success()
     }

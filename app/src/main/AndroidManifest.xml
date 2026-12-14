@@ -31,6 +31,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+            <!-- Share an IMDb, TMDB or Letterboxd link (or just a title) to add or request it -->
+            <intent-filter android:label="Add to Sonarr / Radarr">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <!-- Approve / Decline buttons on request notifications -->
@@ -69,6 +76,18 @@
         </activity>
 
         <service
+            android:name=".tiles.DownloadsTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_downloads"
+            android:label="Downloads"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+
+        <service
             android:name=".tile.SlowModeTile"
             android:exported="true"
             android:icon="@drawable/ic_tile_slow"
@@ -82,6 +101,10 @@
 
         <receiver
             android:name=".notify.RequestActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notify.TidyKeepReceiver"
             android:exported="false" />
 
         <!-- Home-screen widgets -->

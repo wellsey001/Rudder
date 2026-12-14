@@ -119,7 +119,7 @@ private val Torrent.key get() = serviceId + ":" + hash
 private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
     var filesOf by remember { mutableStateOf<com.wellsey.rudder.data.Torrent?>(null) }
     var menuFor by remember { mutableStateOf<com.wellsey.rudder.data.Torrent?>(null) }
-    var moving by remember { mutableStateOf<com.wellsey.rudder.data.Torrent?>(null) }
+    var moving by remember { mutableStateOf<List<com.wellsey.rudder.data.Torrent>?>(null) }
     val ctx = LocalContext.current
     val view = LocalView.current
     val all by vm.torrents.collectAsState()
@@ -213,6 +213,7 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill("Pause", false) { each(chosen, "Paused") { c, h -> c.pauseMany(h) }; selected = emptySet() }
                         Pill("Resume", false) { each(chosen, "Resumed") { c, h -> c.resumeMany(h) }; selected = emptySet() }
+                        Pill("Move…", false) { moving = chosen; selected = emptySet() }
                         Pill("Remove", false) { deleteFiles = false; deleting = chosen }
                     }
                 }
@@ -295,7 +296,7 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
     }
 
     filesOf?.let { t -> TorrentFilesSheet(vm, t) { filesOf = null } }
-    moving?.let { t -> MoveTorrentSheet(vm, t, { err -> toast(err, "Moving the files") }) { moving = null } }
+    moving?.let { list -> MoveTorrentSheet(vm, list, { err -> toast(err, "Moving the files") }) { moving = null } }
     menuFor?.let { t ->
         AlertDialog(
             onDismissRequest = { menuFor = null },
@@ -303,7 +304,7 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
             text = {
                 Column {
                     listOf(
-                        Triple(Icons.Rounded.DriveFileMove, "Move files…", { moving = t }),
+                        Triple(Icons.Rounded.DriveFileMove, "Move files…", { moving = listOf(t) }),
                         Triple(Icons.Rounded.FolderOpen, "Show files", { filesOf = t }),
                         Triple(Icons.Rounded.CheckCircle, "Select", { selected = selected + t.key }),
                     ).forEach { (icon, label, go) ->

@@ -17,6 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -58,16 +60,32 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 
+/** Which list Free up space opens on (Settings' "See what would go" opens the tidy-up preview). */
+object FreeSpacePick { var view = "Watched" }
+
 /** Suggestions for what to delete to make room, with a few seconds to change your mind. */
 @Composable
 fun FreeSpaceScreen(vm: RudderViewModel, nav: Nav) {
     val ctx = LocalContext.current
     val library by vm.library.collectAsState()
     var report by remember { mutableStateOf<SpaceReport?>(null) }
-    var view by remember { mutableStateOf("Watched") }
+    var view by remember { mutableStateOf(FreeSpacePick.view.also { FreeSpacePick.view = "Watched" }) }
+    var tidy by remember { mutableStateOf<List<SpaceItem>?>(null) }
+    LaunchedEffect(view) {
+        if (view == "Tidy-up" && tidy == null) tidy = runCatching {
+            com.wellsey.rudder.notify.Tidy.candidates(ctx).map { c ->
+                val due = c.dueAt?.let { at ->
+                    val hrs = (at - System.currentTimeMillis()) / 3_600_000
+                    when { hrs <= 0 -> "goes at the next check"; hrs < 24 -> "goes in ${hrs}h"; else -> "goes in ${hrs / 24} days" }
+                } ?: "you'll be warned first"
+                SpaceItem(c.media, listOfNotNull(c.requesters.firstOrNull()?.let { "asked for by $it" }, due).joinToString(" · "), c.lastWatched)
+            }
+        }.getOrDefault(emptyList())
+    }
     var asking by remember { mutableStateOf<SpaceItem?>(null) }
     var pending by remember { mutableStateOf<Set<String>>(emptySet()) } // waiting out the undo time
     var gone by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var kept by remember { mutableStateOf(com.wellsey.rudder.notify.Tidy.kept(ctx)) }
     val scope = rememberCoroutineScope()
     BackHandler { nav.back() }
     LaunchedEffect(library.size) { report = Space.scan(library) }
@@ -92,6 +110,7 @@ fun FreeSpaceScreen(vm: RudderViewModel, nav: Nav) {
             "Watched" -> r?.watched
             "Biggest" -> r?.biggest
             "Twice" -> r?.duplicates
+            "Tidy-up" -> tidy
             else -> r?.lowQuality
         }.orEmpty().filter { it.media.key !in gone }
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 48.dp)) {
@@ -103,13 +122,14 @@ fun FreeSpaceScreen(vm: RudderViewModel, nav: Nav) {
                     color = Palette.Dim, fontSize = 14.sp
                 )
                 Row(Modifier.padding(top = 12.dp, bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Watched", "Biggest", "Twice", "Low quality").forEach { v ->
-                        val n = when (v) { "Watched" -> r?.watched; "Biggest" -> r?.biggest; "Twice" -> r?.duplicates; else -> r?.lowQuality }?.size
+                    listOf("Watched", "Tidy-up", "Biggest", "Twice", "Low quality").forEach { v ->
+                        val n = when (v) { "Watched" -> r?.watched; "Tidy-up" -> tidy; "Biggest" -> r?.biggest; "Twice" -> r?.duplicates; else -> r?.lowQuality }?.size
                         Pill(if (n != null && v != "Biggest") "$v · $n" else v, view == v) { view = v }
                     }
                 }
                 val explain = when (view) {
                     "Watched" -> r?.watchedNote ?: "Films and whole shows already watched, the longest-ago first."
+                    "Tidy-up" -> if (!com.wellsey.rudder.notify.Tidy.enabled(ctx)) "What your tidy-up rules would delete, if you turn them on in Settings." else if (tidy == null) "Checking your rules…" else "What your tidy-up rules will delete. Tap the bookmark to keep something."
                     "Biggest" -> "What takes the most room."
                     "Twice" -> "The same film or show kept in two apps (like a 1080p and a 4K copy)."
                     else -> "Films whose file is low resolution or below your quality target."
@@ -129,9 +149,22 @@ fun FreeSpaceScreen(vm: RudderViewModel, nav: Nav) {
                         Text(
                             listOfNotNull(
                                 Fmt.bytes(m.sizeOnDisk), if (m.kind == Kind.TV) "Show" else "Film", item.reason,
-                                item.lastWatched?.let { "last played ${Fmt.ago(it)}" }
+                                item.lastWatched?.let { "last played ${Fmt.ago(it)}" },
+                                if (m.key in kept) "keeping" else com.wellsey.rudder.notify.Tidy.dueAt(ctx, m.key)?.let { "tidying up soon" },
                             ).joinToString(" · "),
                             color = Palette.Dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!waiting && (view == "Watched" || view == "Tidy-up")) IconButton(onClick = {
+                        val keep = m.key !in kept
+                        com.wellsey.rudder.notify.Tidy.setKept(ctx, m.key, keep)
+                        kept = com.wellsey.rudder.notify.Tidy.kept(ctx)
+                        if (keep) tidy = tidy?.filter { it.media.key != m.key }
+                        Toast.makeText(ctx, if (keep) "Keeping ${m.title}: tidy-up rules will leave it alone" else "${m.title} can be tidied up again", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(
+                            if (m.key in kept) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            if (m.key in kept) "Kept" else "Keep", tint = if (m.key in kept) Palette.Accent else Palette.Faint
                         )
                     }
                     if (waiting) TextButton(onClick = { pending = pending - m.key }) { Text("Undo", color = Palette.Accent) }

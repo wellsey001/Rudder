@@ -58,10 +58,10 @@ import com.wellsey.rudder.ui.components.glass
 import kotlinx.coroutines.delay
 
 @Composable
-fun AddScreen(vm: RudderViewModel, kind: Kind, nav: Nav) {
+fun AddScreen(vm: RudderViewModel, kind: Kind, nav: Nav, initial: String = "") {
     val services = vm.servicesFor(kind)
     var serviceId by remember { mutableStateOf(services.firstOrNull()?.id) }
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(initial) }
     var results by remember { mutableStateOf<List<Media>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }

@@ -215,7 +215,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                     DownloadAlerts.setTorrent(ctx, it)
                 }
                 val hasUnraid = services.any { it.type == ServiceType.UNRAID }
-                val hasJellyfin = services.any { it.type == ServiceType.JELLYFIN }
+                val hasJellyfin = services.any { it.type == ServiceType.JELLYFIN || it.type == ServiceType.EMBY || it.type == ServiceType.PLEX }
                 var problems by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.problemsEnabled(ctx)) }
                 var stuck by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.stuckEnabled(ctx)) }
                 var watching by remember { mutableStateOf(com.wellsey.rudder.notify.ServerAlerts.watchingEnabled(ctx)) }
@@ -239,6 +239,25 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                     com.wellsey.rudder.notify.ServerAlerts.setAutoFix(ctx, it)
                 }
                 Spacer(Modifier.height(10.dp))
+                val hasTorrent = services.any { it.type.isTorrent }
+                var dead by remember { mutableStateOf(com.wellsey.rudder.notify.DeadDownloads.enabled(ctx)) }
+                var deadDays by remember { mutableStateOf(com.wellsey.rudder.notify.DeadDownloads.days(ctx)) }
+                ToggleRow(
+                    "Swap out dead downloads",
+                    if (hasTorrent) "Torrents with no seeds for a few days: Sonarr/Radarr's are blocklisted and searched again. Ones you added yourself are only flagged"
+                    else "Add a torrent app to use this",
+                    dead && hasTorrent, hasTorrent
+                ) {
+                    dead = it
+                    com.wellsey.rudder.notify.DeadDownloads.setEnabled(ctx, it)
+                }
+                if (dead && hasTorrent) Row(Modifier.padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("After", color = Palette.Dim, fontSize = 13.sp)
+                    listOf(1, 2, 3, 7).forEach { d ->
+                        Pill(if (d == 1) "1 day" else "$d days", deadDays == d) { deadDays = d; com.wellsey.rudder.notify.DeadDownloads.setDays(ctx, d) }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 ToggleRow(
                     "Server problems",
                     if (hasUnraid) "Disks over ${com.wellsey.rudder.notify.ServerAlerts.HOT_DISK}°C, failing or erroring disks, a stopped array, parity errors" else "Add Unraid to use this",
@@ -250,7 +269,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 Spacer(Modifier.height(10.dp))
                 ToggleRow(
                     "Someone starts watching",
-                    if (hasJellyfin) "When someone starts something on Jellyfin (checked every 15 minutes, so it can be a little late)" else "Add Jellyfin to use this",
+                    if (hasJellyfin) "When someone starts something on Jellyfin, Emby or Plex (checked every 15 minutes, so it can be a little late)" else "Add Jellyfin, Emby or Plex to use this",
                     watching && hasJellyfin, hasJellyfin
                 ) {
                     watching = it
@@ -280,6 +299,9 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                 if (daily) TextButton(onClick = {
                     dailyScope.launch { runCatching { com.wellsey.rudder.notify.DailySummary.send(ctx) } }
                 }) { Text("Send one now") }
+                Spacer(Modifier.height(10.dp))
+                TidySettings(nav, hasArr, hasJellyfin, services.any { it.type == ServiceType.SEERR })
+
             }
         }
 
@@ -825,6 +847,94 @@ private fun BackupCard() {
             },
             confirmButton = { TextButton(onClick = { restore(text, importPassword) }) { Text("Restore") } },
             dismissButton = { TextButton(onClick = { importText = null; importPassword = "" }) { Text("Cancel") } }
+        )
+    }
+}
+
+
+/** The tidy-up rules: what gets deleted after it's been watched, and the safety nets around it. */
+@Composable
+private fun TidySettings(nav: Nav, hasArr: Boolean, hasServer: Boolean, hasSeerr: Boolean) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val T = com.wellsey.rudder.notify.Tidy
+    val ok = hasArr && hasServer
+    var on by remember { mutableStateOf(T.enabled(ctx)) }
+    var days by remember { mutableStateOf(T.days(ctx)) }
+    var films by remember { mutableStateOf(T.films(ctx)) }
+    var shows by remember { mutableStateOf(T.shows(ctx)) }
+    var seerrOnly by remember { mutableStateOf(T.seerrOnly(ctx)) }
+    var requester by remember { mutableStateOf(T.requester(ctx)) }
+    var favs by remember { mutableStateOf(T.favourites(ctx)) }
+    var clear by remember { mutableStateOf(T.clearSeerr(ctx)) }
+    var warn by remember { mutableStateOf(T.warnDays(ctx)) }
+    var custom by remember { mutableStateOf(false) }
+    ToggleRow(
+        "Tidy up after watching",
+        if (ok) "Deletes films and shows a set time after they've been watched all the way through. You're warned first, with a Keep button"
+        else "Needs Sonarr or Radarr, plus Jellyfin, Emby or Plex",
+        on && ok, ok
+    ) {
+        on = it
+        T.setEnabled(ctx, it)
+    }
+    if (!(on && ok)) return
+    Column(Modifier.padding(start = 4.dp, top = 6.dp)) {
+        Text("Delete after", color = Palette.Dim, fontSize = 13.sp)
+        Row(Modifier.padding(top = 4.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(7, 14, 30, 60, 90).forEach { d -> Pill("$d days", days == d) { days = d; T.setDays(ctx, d) } }
+            Pill(if (days !in listOf(7, 14, 30, 60, 90)) "$days days" else "Custom…", days !in listOf(7, 14, 30, 60, 90)) { custom = true }
+        }
+        Text("Warn me", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(1 to "A day before", 3 to "3 days before", 7 to "A week before").forEach { (d, label) -> Pill(label, warn == d) { warn = d; T.setWarnDays(ctx, d) } }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    ToggleRow("Films", "Once a film's been watched", films, true) { films = it; T.setFilms(ctx, it) }
+    Spacer(Modifier.height(10.dp))
+    ToggleRow("Shows", "Once every episode's been watched", shows, true) { shows = it; T.setShows(ctx, it) }
+    Spacer(Modifier.height(10.dp))
+    ToggleRow(
+        "Only Seerr requests",
+        if (hasSeerr) "Leave alone anything that wasn't asked for through Seerr" else "Add Seerr to use this. Until then, everything counts",
+        seerrOnly && hasSeerr, hasSeerr
+    ) { seerrOnly = it; T.setSeerrOnly(ctx, it) }
+    Spacer(Modifier.height(10.dp))
+    ToggleRow(
+        "Wait for the person who asked",
+        "Only once whoever requested it has watched it (on Jellyfin or Emby, matched by name). On Plex, or if no name matches, anyone watching counts",
+        requester && hasSeerr, hasSeerr
+    ) { requester = it; T.setRequester(ctx, it) }
+    Spacer(Modifier.height(10.dp))
+    ToggleRow("Never delete favourites", "Anything someone has favourited on Jellyfin or Emby stays", favs, true) { favs = it; T.setFavourites(ctx, it) }
+    Spacer(Modifier.height(10.dp))
+    ToggleRow(
+        "Let it be requested again",
+        "Clears it in Seerr after deleting, so it doesn't show as available and can be asked for again",
+        clear && hasSeerr, hasSeerr
+    ) { clear = it; T.setClearSeerr(ctx, it) }
+    Row(Modifier.padding(top = 6.dp)) {
+        TextButton(onClick = { FreeSpacePick.view = "Tidy-up"; nav.open(Route.FreeSpace) }) { Text("See what would go") }
+    }
+
+    if (custom) {
+        var text by remember { mutableStateOf(days.toString()) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { custom = false },
+            title = { Text("Delete after how many days?") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    text, { v -> text = v.filter { it.isDigit() }.take(4) }, singleLine = true, suffix = { Text("days") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    text.toIntOrNull()?.coerceIn(1, 3650)?.let { days = it; T.setDays(ctx, it) }
+                    custom = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { custom = false }) { Text("Cancel") } }
         )
     }
 }

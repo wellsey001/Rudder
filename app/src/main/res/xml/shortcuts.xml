@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press Rudder's icon to jump straight to these. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="downloads" android:enabled="true" android:icon="@drawable/ic_shortcut_downloads"
+        android:shortcutShortLabel="@string/shortcut_downloads">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.wellsey.rudder" android:targetClass="com.wellsey.rudder.MainActivity">
+            <extra android:name="com.wellsey.rudder.TAB" android:value="Downloads" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="requests" android:enabled="true" android:icon="@drawable/ic_shortcut_requests"
+        android:shortcutShortLabel="@string/shortcut_requests">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.wellsey.rudder" android:targetClass="com.wellsey.rudder.MainActivity">
+            <extra android:name="com.wellsey.rudder.TAB" android:value="Requests" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="calendar" android:enabled="true" android:icon="@drawable/ic_shortcut_calendar"
+        android:shortcutShortLabel="@string/shortcut_calendar">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.wellsey.rudder" android:targetClass="com.wellsey.rudder.MainActivity">
+            <extra android:name="com.wellsey.rudder.TAB" android:value="Calendar" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="search" android:enabled="true" android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.wellsey.rudder" android:targetClass="com.wellsey.rudder.MainActivity">
+            <extra android:name="com.wellsey.rudder.TAB" android:value="Search" />
+        </intent>
+    </shortcut>
+</shortcuts>

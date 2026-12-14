@@ -257,6 +257,30 @@ class PlexClient(s: ServiceConfig) : BaseClient(s) {
         return PlexOverview(playing, items("/library/onDeck?X-Plex-Container-Start=0&X-Plex-Container-Size=15"), items("/library/recentlyAdded?X-Plex-Container-Start=0&X-Plex-Container-Size=20"), sections)
     }
 
+    /** Watched films and fully watched shows, keyed like [JellyfinClient.watched]. */
+    suspend fun watched(): Map<String, java.time.Instant?> {
+        val out = HashMap<String, java.time.Instant?>()
+        val dirs = meta(get("/library/sections")).optJSONArray("Directory").objs().filter { it.s("type") == "movie" || it.s("type") == "show" }
+        for (d in dirs) {
+            val items = meta(get("/library/sections/${d.s("key")}/all?includeGuids=1")).optJSONArray("Metadata").objs()
+            for (o in items) {
+                val seen = if (d.s("type") == "movie") o.optInt("viewCount") > 0
+                else o.optInt("leafCount") > 0 && o.optInt("viewedLeafCount") >= o.optInt("leafCount")
+                if (!seen) continue
+                val last = o.optLong("lastViewedAt").takeIf { it > 0 }?.let { java.time.Instant.ofEpochSecond(it) }
+                o.optJSONArray("Guid").objs().forEach { g ->
+                    val id = g.s("id")
+                    when {
+                        id.startsWith("tmdb://") -> out["tmdb:${id.removePrefix("tmdb://")}"] = last
+                        id.startsWith("tvdb://") -> out["tvdb:${id.removePrefix("tvdb://")}"] = last
+                    }
+                }
+                out["title:${o.s("title").lowercase()}|${o.optInt("year")}"] = last
+            }
+        }
+        return out
+    }
+
     suspend fun scan(sections: List<PlexSection>) {
         sections.forEach { get("/library/sections/${it.key}/refresh") }
     }
