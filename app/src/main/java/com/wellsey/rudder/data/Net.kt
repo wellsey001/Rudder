@@ -36,6 +36,22 @@ object Http {
     ): Resp {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
+            return callInner(c, method, url, headers, body, contentType, timeoutMs).also { r ->
+                // Anything that went wrong goes in the private problem log (keys blanked out).
+                if (r.code >= 400 && r.code != 409) Problems.record(url, method, "HTTP ${r.code}: ${r.text.replace(Regex("\\s+"), " ").take(200)}")
+            }
+        } catch (e: IOException) {
+            Problems.record(url, method, "${e.javaClass.simpleName}: ${e.message}")
+            throw e
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun callInner(
+        c: HttpURLConnection, method: String, url: String, headers: Map<String, String>, body: ByteArray?, contentType: String, timeoutMs: Int,
+    ): Resp {
+        run {
             c.requestMethod = method
             c.connectTimeout = timeoutMs
             c.readTimeout = timeoutMs
@@ -51,8 +67,6 @@ object Http {
             val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
             val h = c.headerFields.entries.filter { it.key != null }.associate { it.key.lowercase() to it.value }
             return Resp(code, text, h)
-        } finally {
-            c.disconnect()
         }
     }
 

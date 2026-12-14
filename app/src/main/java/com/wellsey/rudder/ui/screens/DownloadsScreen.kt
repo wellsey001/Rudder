@@ -1,5 +1,9 @@
 package com.wellsey.rudder.ui.screens
 
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.DriveFileMove
 import com.wellsey.rudder.ui.components.rememberEnumPref
 import com.wellsey.rudder.ui.components.rememberPref
 import com.wellsey.rudder.ui.components.confirmBuzz
@@ -113,6 +117,9 @@ private val Torrent.key get() = serviceId + ":" + hash
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
+    var filesOf by remember { mutableStateOf<com.wellsey.rudder.data.Torrent?>(null) }
+    var menuFor by remember { mutableStateOf<com.wellsey.rudder.data.Torrent?>(null) }
+    var moving by remember { mutableStateOf<com.wellsey.rudder.data.Torrent?>(null) }
     val ctx = LocalContext.current
     val view = LocalView.current
     val all by vm.torrents.collectAsState()
@@ -239,8 +246,13 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
                     Modifier.fillMaxWidth()
                         .glass(fill = if (on) Palette.Accent.copy(alpha = 0.18f) else com.wellsey.rudder.ui.theme.LocalRudder.current.card)
                         .combinedClickable(
-                            onClick = { if (selecting) selected = if (on) selected - t.key else selected + t.key },
-                            onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); selected = if (on) selected - t.key else selected + t.key },
+                            onClick = { if (selecting) selected = if (on) selected - t.key else selected + t.key else filesOf = t },
+                            onLongClick = {
+                                view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                                // A finished torrent offers a small menu (move its files, see them, or select);
+                                // anything else just starts selecting, as before.
+                                if (!selecting && t.progress >= 1f) menuFor = t else selected = if (on) selected - t.key else selected + t.key
+                            },
                         )
                         .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 12.dp)
                 ) {
@@ -280,6 +292,34 @@ private fun TorrentsList(vm: RudderViewModel, header: @Composable () -> Unit) {
                 }
             }
         }
+    }
+
+    filesOf?.let { t -> TorrentFilesSheet(vm, t) { filesOf = null } }
+    moving?.let { t -> MoveTorrentSheet(vm, t, { err -> toast(err, "Moving the files") }) { moving = null } }
+    menuFor?.let { t ->
+        AlertDialog(
+            onDismissRequest = { menuFor = null },
+            title = { Text(t.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 16.sp) },
+            text = {
+                Column {
+                    listOf(
+                        Triple(Icons.Rounded.DriveFileMove, "Move files…", { moving = t }),
+                        Triple(Icons.Rounded.FolderOpen, "Show files", { filesOf = t }),
+                        Triple(Icons.Rounded.CheckCircle, "Select", { selected = selected + t.key }),
+                    ).forEach { (icon, label, go) ->
+                        Row(
+                            Modifier.fillMaxWidth().press { menuFor = null; go() }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(icon, null, tint = Palette.Accent)
+                            Text(label, color = Palette.Text, fontSize = 15.sp, modifier = Modifier.padding(start = 14.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { menuFor = null }) { Text("Cancel") } }
+        )
     }
 
     if (deleting.isNotEmpty()) {
@@ -362,3 +402,113 @@ internal fun Swipeable(
 
 @Suppress("unused")
 private val keep = Modifier.size(1.dp).width(1.dp)
+
+
+/**
+ * The files inside one torrent (the episodes of a season pack, say), grouped by folder.
+ * Untick a file or a whole folder to skip it; nothing is asked when a torrent is added.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun TorrentFilesSheet(vm: RudderViewModel, t: com.wellsey.rudder.data.Torrent, onClose: () -> Unit) {
+    val s = remember(t.serviceId) { com.wellsey.rudder.data.ServiceStore.get(t.serviceId) }
+    val client = remember(s) { s?.let { com.wellsey.rudder.data.TorrentClient.of(it) } }
+    var files by remember { mutableStateOf<List<com.wellsey.rudder.data.TFile>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var reload by remember { mutableStateOf(0) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(t.hash, reload) {
+        if (client == null) { error = "This torrent app isn't set up any more"; return@LaunchedEffect }
+        runCatching { client.files(t.hash) }
+            .onSuccess { files = it.sortedBy { f -> f.path.lowercase() }; error = null }
+            .onFailure { error = com.wellsey.rudder.data.Http.friendly(it) }
+    }
+    fun change(indexes: List<Int>, wanted: Boolean) {
+        val c = client ?: return
+        val before = files
+        // Show the change straight away; put it back if the app says no.
+        files = files?.map { if (it.index in indexes) it.copy(wanted = wanted) else it }
+        busy = true
+        scope.launch {
+            runCatching { c.setWanted(t.hash, indexes, wanted) }
+                .onSuccess { com.wellsey.rudder.ui.components.Buzz.toggle() }
+                .onFailure { e ->
+                    files = before
+                    com.wellsey.rudder.ui.components.Buzz.error()
+                    android.widget.Toast.makeText(ctx, com.wellsey.rudder.data.Http.friendly(e), android.widget.Toast.LENGTH_LONG).show()
+                }
+            busy = false
+            vm.reloadTorrents()
+        }
+    }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = Palette.Bg) {
+        val list = files
+        // Folders under the torrent's own top folder, so a season pack groups neatly.
+        val root = list?.map { it.path.substringBefore('/', "") }?.distinct()?.singleOrNull()?.takeIf { r -> r.isNotBlank() && list.all { it.path.contains('/') } }
+        fun folderOf(f: com.wellsey.rudder.data.TFile): String {
+            val p = if (root != null) f.path.removePrefix("$root/") else f.path
+            return p.substringBeforeLast('/', "")
+        }
+        val groups = list?.groupBy(::folderOf)?.toSortedMap(compareBy { it.lowercase() })
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 20.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
+            item {
+                Text(t.name, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                val wanted = list?.filter { it.wanted }
+                Text(
+                    when {
+                        list == null && error == null -> "Fetching the files…"
+                        list == null -> ""
+                        else -> "${wanted!!.size} of ${list.size} files · ${Fmt.bytes(wanted.sumOf { it.size })} of ${Fmt.bytes(list.sumOf { it.size })} to download"
+                    },
+                    color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)
+                )
+                Text("Untick anything you don't want. Skipped files aren't downloaded.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                error?.let {
+                    Text(it, color = Palette.Amber, fontSize = 13.sp)
+                    TextButton(onClick = { error = null; reload++ }) { Text("Try again") }
+                }
+                if (list != null && list.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                    SmallAction(Icons.Rounded.PlayArrow, "Get all") { change(list.filter { !it.wanted }.map { it.index }, true) }
+                    SmallAction(Icons.Rounded.Pause, "Skip all") { change(list.filter { it.wanted }.map { it.index }, false) }
+                }
+            }
+            groups?.forEach { (folder, inFolder) ->
+                if (groups.size > 1 || folder.isNotBlank()) item(key = "dir:$folder") {
+                    val all = inFolder.all { it.wanted }
+                    val none = inFolder.none { it.wanted }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp).press { change(inFolder.map { it.index }, !all) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.TriStateCheckbox(
+                            state = when { all -> androidx.compose.ui.state.ToggleableState.On; none -> androidx.compose.ui.state.ToggleableState.Off; else -> androidx.compose.ui.state.ToggleableState.Indeterminate },
+                            onClick = { change(inFolder.map { it.index }, !all) },
+                            enabled = !busy
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(folder.ifBlank { "Top folder" }, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${inFolder.size} files · ${Fmt.bytes(inFolder.sumOf { it.size })}", color = Palette.Faint, fontSize = 12.sp)
+                        }
+                    }
+                }
+                items(inFolder, key = { "f:${it.index}" }) { f ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = if (groups.size > 1 || folder.isNotBlank()) 20.dp else 0.dp).press { change(listOf(f.index), !f.wanted) },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = f.wanted, onCheckedChange = { change(listOf(f.index), it) }, enabled = !busy)
+                        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                            Text(f.name, color = if (f.wanted) Palette.Text else Palette.Faint, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOf(Fmt.bytes(f.size), if (f.progress >= 1f) "done" else if (!f.wanted) "skipped" else "${(f.progress * 100).toInt()}%").joinToString(" · "),
+                                color = Palette.Faint, fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

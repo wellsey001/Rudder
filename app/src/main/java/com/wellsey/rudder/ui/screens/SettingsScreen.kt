@@ -90,6 +90,7 @@ import com.wellsey.rudder.data.Backup
 import com.wellsey.rudder.ui.lock.AppLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.horizontalScroll
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -255,6 +256,30 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                     watching = it
                     com.wellsey.rudder.notify.ServerAlerts.setWatching(ctx, it)
                 }
+                Spacer(Modifier.height(10.dp))
+                var daily by remember { mutableStateOf(com.wellsey.rudder.notify.DailySummary.enabled(ctx)) }
+                var dailyHour by remember { mutableStateOf(com.wellsey.rudder.notify.DailySummary.hour(ctx)) }
+                val dailyScope = androidx.compose.runtime.rememberCoroutineScope()
+                ToggleRow(
+                    "Evening summary",
+                    "Once a day: what's new to watch, requests waiting, downloads and whether everything's up",
+                    daily, services.isNotEmpty()
+                ) {
+                    daily = it
+                    com.wellsey.rudder.notify.DailySummary.setEnabled(ctx, it)
+                }
+                if (daily) Row(Modifier.padding(top = 6.dp, start = 4.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Around", color = Palette.Dim, fontSize = 13.sp)
+                    listOf(17, 18, 19, 20, 21, 22).forEach { h ->
+                        Pill("${if (h > 12) h - 12 else h}pm", dailyHour == h) {
+                            dailyHour = h
+                            com.wellsey.rudder.notify.DailySummary.setHour(ctx, h)
+                        }
+                    }
+                }
+                if (daily) TextButton(onClick = {
+                    dailyScope.launch { runCatching { com.wellsey.rudder.notify.DailySummary.send(ctx) } }
+                }) { Text("Send one now") }
             }
         }
 
@@ -286,6 +311,21 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
 
         item { SectionHeader("About") }
         item { UpdateCard(vm) }
+        item {
+            Row(
+                Modifier.padding(top = 10.dp).press { nav.open(Route.Problems) }.fillMaxWidth().glass().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Something's not right?", color = Palette.Text, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        com.wellsey.rudder.data.Problems.all().size.let { n -> if (n == 0) "Nothing's gone wrong lately" else "$n recent problems · copy a report to share" },
+                        color = Palette.Dim, fontSize = 13.sp
+                    )
+                }
+                Icon(Icons.Rounded.ChevronRight, null, tint = Palette.Faint)
+            }
+        }
     }
     }
 }

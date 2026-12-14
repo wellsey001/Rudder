@@ -311,6 +311,13 @@ class ArrClient(private val s: ServiceConfig) {
         }
     }
 
+    /** Folders inside [path] as Sonarr/Radarr see them ("" lists the top). */
+    suspend fun folders(path: String): List<String> {
+        val o = JSONObject(call("GET", "$api/filesystem?path=${java.net.URLEncoder.encode(path, "UTF-8")}&includeFiles=false&allowFoldersWithoutTrailingSlashes=true"))
+        val d = o.optJSONArray("directories") ?: return emptyList()
+        return (0 until d.length()).map { d.getJSONObject(it).optString("path").trimEnd('/') }.filter { it.isNotBlank() }
+    }
+
     /** What's been imported (downloaded and ready to watch) since [since], as readable titles. */
     suspend fun imported(since: Instant): List<String> = importedItems(since).map { it.first }.distinct()
 

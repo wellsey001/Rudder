@@ -1,0 +1,206 @@
+package com.wellsey.rudder.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.DriveFileMove
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wellsey.rudder.data.ArrClient
+import com.wellsey.rudder.data.Http
+import com.wellsey.rudder.data.ServiceStore
+import com.wellsey.rudder.data.ServiceType
+import com.wellsey.rudder.data.Torrent
+import com.wellsey.rudder.data.TorrentClient
+import com.wellsey.rudder.ui.RudderViewModel
+import com.wellsey.rudder.ui.components.Palette
+import com.wellsey.rudder.ui.components.TextButton
+import com.wellsey.rudder.ui.components.press
+import com.wellsey.rudder.ui.components.glass
+
+private fun parentOf(p: String): String = p.trimEnd('/').substringBeforeLast('/', "").ifBlank { "/" }
+private fun join(a: String, b: String): String = a.trimEnd('/') + "/" + b.trim('/')
+
+/**
+ * Moves a finished torrent's files somewhere else on the server. You browse the server's folders
+ * (as the torrent app sees them), can make a new folder, then "Move here". The torrent keeps
+ * seeding from its new place.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MoveTorrentSheet(vm: RudderViewModel, t: Torrent, onDone: (String?) -> Unit, onClose: () -> Unit) {
+    val svc = remember(t.serviceId) { ServiceStore.get(t.serviceId) }
+    val client = remember(svc) { svc?.let { TorrentClient.of(it) } }
+    // If the torrent app can't list folders, borrow Sonarr's (or Radarr's) view of the server.
+    val helper = remember { ServiceStore.services.value.firstOrNull { it.type == ServiceType.SONARR || it.type == ServiceType.RADARR } }
+    var path by remember { mutableStateOf(t.savePath.trimEnd('/').ifBlank { "/" }) }
+    var folders by remember { mutableStateOf<List<String>?>(null) }
+    var viaHelper by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var made by remember { mutableStateOf(setOf<String>()) } // new folders, made for real when you move
+    var naming by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    LaunchedEffect(path) {
+        folders = null
+        error = null
+        if (path in made) { folders = emptyList(); return@LaunchedEffect }
+        try {
+            val own = if (viaHelper) null else client?.folders(path)
+            folders = own ?: run {
+                viaHelper = true
+                helper?.let { ArrClient(it).folders(if (path == "/") "/" else path) }
+                    ?: throw IllegalStateException("Your torrent app can't list folders. Type the folder instead, or add Sonarr or Radarr so Rudder can browse.")
+            }
+        } catch (e: Exception) {
+            folders = emptyList()
+            error = if (e is IllegalStateException) e.message else Http.friendly(e)
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = state, containerColor = Palette.Bg) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Text("Move files", color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(t.name, color = Palette.Dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (t.savePath.isNotBlank()) Text("Now in ${t.savePath}", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                com.wellsey.rudder.ui.components.IconButton(onClick = { path = parentOf(path) }, enabled = path != "/") {
+                    Icon(Icons.Rounded.ArrowUpward, "Up a folder", tint = if (path != "/") Palette.Text else Palette.Faint)
+                }
+                Text(
+                    path, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2,
+                    overflow = TextOverflow.StartEllipsis, modifier = Modifier.weight(1f).press { typing = true }
+                )
+                com.wellsey.rudder.ui.components.IconButton(onClick = { naming = true }) {
+                    Icon(Icons.Rounded.CreateNewFolder, "New folder", tint = Palette.Accent)
+                }
+            }
+            if (viaHelper) Text(
+                "Showing folders as ${helper?.name ?: "Sonarr"} sees them. They only match your torrent app if both use the same paths (like /data).",
+                color = Palette.Amber, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp)
+            )
+            error?.let { Text(it, color = Palette.Amber, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp)) }
+        }
+        val list = ((folders ?: emptyList()) + made.filter { parentOf(it) == path }).distinct().sortedBy { it.lowercase() }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(horizontal = 12.dp)) {
+            if (folders == null) item { Text("Looking…", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
+            else if (list.isEmpty() && error == null) item { Text("No folders in here.", color = Palette.Faint, fontSize = 13.sp, modifier = Modifier.padding(12.dp)) }
+            items(list, key = { it }) { f ->
+                Row(
+                    Modifier.fillMaxWidth().press { path = f }.padding(horizontal = 8.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Folder, null, tint = if (f in made) Palette.Accent else Palette.Dim, modifier = Modifier.size(22.dp))
+                    Text(f.trimEnd('/').substringAfterLast('/'), color = Palette.Text, fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp).weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (f in made) Text("new", color = Palette.Accent, fontSize = 11.sp)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onClose) { Text("Cancel") }
+            Row(Modifier.weight(1f)) {}
+            val same = path.trimEnd('/') == t.savePath.trimEnd('/')
+            Row(
+                Modifier.press(enabled = !same && path != "/") { confirm = true }
+                    .then(if (!same && path != "/") Modifier.glass(androidx.compose.foundation.shape.RoundedCornerShape(50), Palette.Accent.copy(alpha = 0.35f)) else Modifier.glass(androidx.compose.foundation.shape.RoundedCornerShape(50)))
+                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.DriveFileMove, null, tint = Palette.Text, modifier = Modifier.size(18.dp))
+                Text("Move here", color = Palette.Text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+
+    if (naming) {
+        var name by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { naming = false },
+            title = { Text("New folder") },
+            text = {
+                Column {
+                    Text("Inside $path", color = Palette.Dim, fontSize = 13.sp)
+                    OutlinedTextField(name, { name = it.replace("/", "") }, singleLine = true, placeholder = { Text("Folder name") }, modifier = Modifier.padding(top = 8.dp))
+                    Text("It's made on the server when you move the files.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val p = join(path, name.trim())
+                    made = made + p
+                    naming = false
+                    path = p
+                }, enabled = name.isNotBlank()) { Text("Make") }
+            },
+            dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (typing) {
+        var typed by remember { mutableStateOf(path) }
+        AlertDialog(
+            onDismissRequest = { typing = false },
+            title = { Text("Go to folder") },
+            text = { OutlinedTextField(typed, { typed = it }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val p = "/" + typed.trim().trim('/')
+                    typing = false
+                    path = p
+                }) { Text("Go") }
+            },
+            dismissButton = { TextButton(onClick = { typing = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Move here?") },
+            text = {
+                Text(
+                    "${t.name}\n\nto $path\n\nThe torrent keeps seeding from the new place. Sonarr and Radarr won't track it if you move it out of their download folder.",
+                    color = Palette.Dim, fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    val dest = path
+                    vm.torrentAct(t.serviceId, onDone) { it.move(t.hash, dest) }
+                    onClose()
+                }) { Text("Move") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
+        )
+    }
+}

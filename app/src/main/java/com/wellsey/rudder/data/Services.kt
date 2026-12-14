@@ -136,19 +136,31 @@ object ServiceStore {
         if (prefs != null) return
         val p = ctx.getSharedPreferences("services", Context.MODE_PRIVATE)
         prefs = p
+        val locked = p.getString("locked", null)
+        val plain = p.getString("list", null)
+        val text = when {
+            locked != null -> runCatching { Secure.decrypt(locked) }.getOrNull()
+            else -> plain
+        } ?: "[]"
         _services.value = try {
-            val arr = JSONArray(p.getString("list", "[]"))
+            val arr = JSONArray(text)
             (0 until arr.length()).mapNotNull { ServiceConfig.fromJson(arr.getJSONObject(it)) }
         } catch (e: Exception) {
             emptyList()
         }
+        // Older versions saved keys as plain text: lock them now and remove the plain copy.
+        if (locked == null && plain != null) persist(_services.value)
     }
 
     private fun persist(list: List<ServiceConfig>) {
         _services.value = list
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
-        prefs?.edit()?.putString("list", arr.toString())?.apply()
+        val text = arr.toString()
+        val locked = runCatching { Secure.encrypt(text) }.getOrNull()
+        prefs?.edit()?.apply {
+            if (locked != null) putString("locked", locked).remove("list") else putString("list", text)
+        }?.apply()
     }
 
     fun save(s: ServiceConfig) {

@@ -189,6 +189,8 @@ sealed interface Route {
     data object Search : Route
     /** Why imports are slow or stuck, across Sonarr, Radarr and Lidarr. */
     data object ImportCheck : Route
+    /** The private log of things that went wrong, to copy as a report. */
+    data object Problems : Route
 }
 
 /** A request from outside (e.g. a notification) to show a tab. [id] makes repeats count. */
@@ -343,6 +345,7 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                 is Route.SeerrItem -> SeerrItemScreen(vm, r.serviceId, r.media, nav)
                 Route.Search -> SearchScreen(vm, nav)
                 Route.ImportCheck -> ImportCheckScreen(vm, nav)
+                Route.Problems -> ProblemsScreen(nav)
                 null -> Box(Modifier)
             }
         }

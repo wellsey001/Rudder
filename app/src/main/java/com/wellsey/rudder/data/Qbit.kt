@@ -23,6 +23,8 @@ data class Torrent(
     val addedOn: Long,
     val seeds: Int,
     val peers: Int,
+    /** Where the torrent's files are, as the torrent app sees it. */
+    val savePath: String = "",
 ) {
     /** Groups qBittorrent's many states into a few plain ones. */
     val group: String
@@ -43,6 +45,12 @@ data class Torrent(
 data class Transfer(val dlSpeed: Long, val upSpeed: Long, val altSpeed: Boolean)
 
 /** Talks to qBittorrent's Web UI API (v2), logging in with a session cookie. */
+/** One file inside a torrent. [path] uses "/" between folders. */
+data class TFile(val index: Int, val path: String, val size: Long, val progress: Float, val wanted: Boolean) {
+    val name: String get() = path.substringAfterLast('/')
+    val folder: String get() = path.substringBeforeLast('/', "")
+}
+
 /** What Rudder needs from any torrent app (qBittorrent, Transmission, Deluge). Hashes may be ["all"]. */
 interface TorrentClient {
     suspend fun torrents(): List<Torrent>
@@ -52,6 +60,14 @@ interface TorrentClient {
     suspend fun deleteMany(hashes: List<String>, deleteFiles: Boolean)
     suspend fun addUrls(urls: String)
     suspend fun toggleAltSpeed() {}
+    /** The files inside a torrent, with which are being downloaded. */
+    suspend fun files(hash: String): List<TFile> = throw HttpError(501, "This app can't list a torrent's files yet")
+    /** Moves the torrent's files to [path] on the server (the torrent app makes any new folders). */
+    suspend fun move(hash: String, path: String): Unit = throw HttpError(501, "This app can't move files")
+    /** The folders inside [path] as the torrent app sees them, or null if it can't list folders. */
+    suspend fun folders(path: String): List<String>? = null
+    /** Download ([wanted] = true) or skip the files at [indexes]. */
+    suspend fun setWanted(hash: String, indexes: List<Int>, wanted: Boolean): Unit = throw HttpError(501, "This app can't skip files yet")
     suspend fun pause(hash: String) = pauseMany(listOf(hash))
     suspend fun resume(hash: String) = resumeMany(listOf(hash))
     suspend fun delete(hash: String, deleteFiles: Boolean) = deleteMany(listOf(hash), deleteFiles)
@@ -67,6 +83,29 @@ interface TorrentClient {
 }
 
 class QbitClient(private val s: ServiceConfig) : TorrentClient {
+    override suspend fun move(hash: String, path: String) {
+        send("POST", "/api/v2/torrents/setLocation", "hashes=$hash&location=${enc(path)}")
+    }
+
+    override suspend fun folders(path: String): List<String>? = try {
+        val a = JSONArray(send("GET", "/api/v2/app/getDirectoryContent?dirPath=${enc(path.ifBlank { "/" })}&mode=dirs"))
+        (0 until a.length()).map { a.getString(it) }.map { p -> if (p.startsWith("/")) p else path.trimEnd('/') + "/" + p }.sortedBy { it.lowercase() }
+    } catch (e: HttpError) {
+        if (e.code == 404 || e.code == 405) null else throw e // older qBittorrent can't list folders
+    }
+
+    override suspend fun files(hash: String): List<TFile> {
+        val a = org.json.JSONArray(send("GET", "/api/v2/torrents/files?hash=$hash"))
+        return (0 until a.length()).map { a.getJSONObject(it) }.mapIndexed { i, o ->
+            TFile(if (o.has("index")) o.optInt("index") else i, o.optString("name"), o.optLong("size"), o.optDouble("progress").toFloat(), o.optInt("priority", 1) != 0)
+        }
+    }
+
+    override suspend fun setWanted(hash: String, indexes: List<Int>, wanted: Boolean) {
+        if (indexes.isEmpty()) return
+        send("POST", "/api/v2/torrents/filePrio", "hashes=$hash&id=${indexes.joinToString("|")}&priority=${if (wanted) 1 else 0}")
+    }
+
     companion object {
         private val cookies = ConcurrentHashMap<String, String>()
 
@@ -136,7 +175,7 @@ class QbitClient(private val s: ServiceConfig) : TorrentClient {
                 s.id, o.optString("hash"), o.optString("name"), o.optString("state"),
                 o.optDouble("progress", 0.0).toFloat(), o.optLong("dlspeed"), o.optLong("upspeed"),
                 o.optLong("size"), o.optLong("eta"), o.optDouble("ratio", 0.0), o.optString("category"),
-                o.optLong("added_on"), o.optInt("num_seeds"), o.optInt("num_leechs")
+                o.optLong("added_on"), o.optInt("num_seeds"), o.optInt("num_leechs"), o.optString("save_path")
             )
         }
     }

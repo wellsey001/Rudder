@@ -70,7 +70,7 @@ class TransmissionClient(s: ServiceConfig) : BaseClient(s), TorrentClient {
         if (hashes == listOf("all")) args else args.put("ids", JSONArray(hashes))
 
     override suspend fun torrents(): List<Torrent> {
-        val fields = JSONArray(listOf("hashString", "name", "status", "percentDone", "rateDownload", "rateUpload", "totalSize", "eta", "uploadRatio", "labels", "addedDate", "peersSendingToUs", "peersGettingFromUs", "error"))
+        val fields = JSONArray(listOf("hashString", "name", "status", "percentDone", "rateDownload", "rateUpload", "totalSize", "eta", "uploadRatio", "labels", "addedDate", "peersSendingToUs", "peersGettingFromUs", "error", "downloadDir"))
         return rpc("torrent-get", JSONObject().put("fields", fields)).optJSONArray("torrents").objs().map { o ->
             val done = o.optDouble("percentDone") >= 1.0
             val state = when {
@@ -88,7 +88,7 @@ class TransmissionClient(s: ServiceConfig) : BaseClient(s), TorrentClient {
                 s.id, o.s("hashString"), o.s("name"), state, o.optDouble("percentDone").toFloat(),
                 o.optLong("rateDownload"), o.optLong("rateUpload"), o.optLong("totalSize"), o.optLong("eta").coerceAtLeast(0),
                 o.optDouble("uploadRatio").coerceAtLeast(0.0), o.optJSONArray("labels")?.optString(0).orEmpty(),
-                o.optLong("addedDate"), o.optInt("peersSendingToUs"), o.optInt("peersGettingFromUs"),
+                o.optLong("addedDate"), o.optInt("peersSendingToUs"), o.optInt("peersGettingFromUs"), o.s("downloadDir"),
             )
         }
     }
@@ -114,6 +114,26 @@ class TransmissionClient(s: ServiceConfig) : BaseClient(s), TorrentClient {
 
     override suspend fun addUrls(urls: String) {
         urls.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { rpc("torrent-add", JSONObject().put("filename", it)) }
+    }
+
+    override suspend fun move(hash: String, path: String) {
+        rpc("torrent-set-location", JSONObject().put("ids", JSONArray().put(hash)).put("location", path).put("move", true))
+    }
+
+    override suspend fun files(hash: String): List<TFile> {
+        val t = rpc("torrent-get", JSONObject().put("ids", JSONArray().put(hash)).put("fields", JSONArray(listOf("files", "fileStats"))))
+            .optJSONArray("torrents")?.optJSONObject(0) ?: return emptyList()
+        val files = t.optJSONArray("files").objs()
+        val stats = t.optJSONArray("fileStats").objs()
+        return files.mapIndexed { i, f ->
+            val len = f.optLong("length")
+            TFile(i, f.s("name"), len, if (len > 0) f.optLong("bytesCompleted").toFloat() / len else 0f, stats.getOrNull(i)?.optBoolean("wanted", true) ?: true)
+        }
+    }
+
+    override suspend fun setWanted(hash: String, indexes: List<Int>, wanted: Boolean) {
+        if (indexes.isEmpty()) return
+        rpc("torrent-set", JSONObject().put("ids", JSONArray().put(hash)).put(if (wanted) "files-wanted" else "files-unwanted", JSONArray(indexes)))
     }
 
     override suspend fun toggleAltSpeed() {
@@ -168,8 +188,31 @@ class DelugeClient(s: ServiceConfig) : BaseClient(s), TorrentClient {
 
     private var lastIds: List<String> = emptyList()
 
+    override suspend fun move(hash: String, path: String) {
+        rpc("core.move_storage", JSONArray(listOf(hash)), path)
+    }
+
+    override suspend fun files(hash: String): List<TFile> {
+        val o = rpc("core.get_torrent_status", hash, JSONArray(listOf("files", "file_priorities", "file_progress"))) as? JSONObject ?: return emptyList()
+        val pr = o.optJSONArray("file_priorities")
+        val prog = o.optJSONArray("file_progress")
+        return o.optJSONArray("files").objs().map { f ->
+            val i = f.optInt("index")
+            TFile(i, f.s("path"), f.optLong("size"), prog?.optDouble(i)?.toFloat() ?: 0f, (pr?.optInt(i, 1) ?: 1) != 0)
+        }
+    }
+
+    override suspend fun setWanted(hash: String, indexes: List<Int>, wanted: Boolean) {
+        if (indexes.isEmpty()) return
+        val o = rpc("core.get_torrent_status", hash, JSONArray(listOf("file_priorities"))) as? JSONObject ?: return
+        val pr = o.optJSONArray("file_priorities") ?: return
+        val now = (0 until pr.length()).map { pr.optInt(it, 1) }.toMutableList()
+        indexes.forEach { if (it in now.indices) now[it] = if (wanted) 4 else 0 }
+        rpc("core.set_torrent_options", JSONArray(listOf(hash)), JSONObject().put("file_priorities", JSONArray(now)))
+    }
+
     override suspend fun torrents(): List<Torrent> {
-        val fields = JSONArray(listOf("name", "state", "progress", "download_payload_rate", "upload_payload_rate", "total_wanted", "eta", "ratio", "label", "time_added", "num_seeds", "num_peers"))
+        val fields = JSONArray(listOf("name", "state", "progress", "download_payload_rate", "upload_payload_rate", "total_wanted", "eta", "ratio", "label", "time_added", "num_seeds", "num_peers", "save_path"))
         val res = rpc("web.update_ui", fields, JSONObject()) as? JSONObject ?: return emptyList()
         val t = res.optJSONObject("torrents") ?: return emptyList()
         val list = t.keys().asSequence().map { id ->
@@ -187,7 +230,7 @@ class DelugeClient(s: ServiceConfig) : BaseClient(s), TorrentClient {
             Torrent(
                 s.id, id, o.s("name"), state, p, o.optLong("download_payload_rate"), o.optLong("upload_payload_rate"),
                 o.optLong("total_wanted"), o.optLong("eta").coerceAtLeast(0), o.optDouble("ratio").coerceAtLeast(0.0),
-                o.s("label"), o.optLong("time_added"), o.optInt("num_seeds"), o.optInt("num_peers"),
+                o.s("label"), o.optLong("time_added"), o.optInt("num_seeds"), o.optInt("num_peers"), o.s("save_path"),
             )
         }.sortedByDescending { it.addedOn }.toList()
         lastIds = list.map { it.hash }

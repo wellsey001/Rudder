@@ -207,6 +207,7 @@ class RequestWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         if (RequestAlerts.enabled(ctx)) runCatching { RequestAlerts.check(ctx) }
         runCatching { DownloadAlerts.check(ctx) }
         runCatching { ServerAlerts.check(ctx) }
+        runCatching { DailySummary.maybeSend(ctx) }
         runCatching { com.wellsey.rudder.widget.WidgetData.refresh(ctx) }
         return Result.success()
     }

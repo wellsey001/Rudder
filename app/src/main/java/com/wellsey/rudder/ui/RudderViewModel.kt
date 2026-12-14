@@ -482,6 +482,7 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
         val got = list.map { s ->
             viewModelScope.async {
                 s.id to (runCatching { com.wellsey.rudder.data.Summaries.of(s) }.getOrElse { e ->
+                    if (e !is java.io.IOException) com.wellsey.rudder.data.Problems.recordAction("${s.name} (${s.type.label})", "Home card: ${e.javaClass.simpleName}: ${e.message}")
                     com.wellsey.rudder.data.Summary("–", "", "Couldn't get the numbers: ${com.wellsey.rudder.data.Http.friendly(e)}", warn = true)
                 })
             }
@@ -512,6 +513,7 @@ class RudderViewModel(app: Application) : AndroidViewModel(app) {
                 block()
                 null
             } catch (e: Exception) {
+                if (e !is java.io.IOException) com.wellsey.rudder.data.Problems.recordAction("Rudder", "${e.javaClass.simpleName}: ${e.message}")
                 Http.friendly(e)
             }
             // Every action through Rudder: a buzz when it worked, a double buzz when it didn't.
