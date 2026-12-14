@@ -243,9 +243,9 @@ val LocalTabletScale = androidx.compose.runtime.compositionLocalOf { 1f }
 private fun tsp(v: Int) = (v * LocalTabletScale.current).sp
 
 /** What needs you, worked out from what Rudder already knows. Ask = waiting on you, Alarm = something's wrong, News = just happened. */
-private enum class Level { Ask, Alarm, News }
+private enum class Need { Ask, Alarm, News }
 
-private data class Attn(val s: ServiceConfig, val level: Level, val text: String, val action: String, val go: () -> Unit)
+private data class Attn(val s: ServiceConfig, val level: Need, val text: String, val action: String, val go: () -> Unit)
 
 /** Who started watching recently (Jellyfin), remembered for a few minutes so it stands out. */
 private object JustStarted {
@@ -264,33 +264,33 @@ private fun attention(vm: RudderViewModel, nav: Nav, shown: List<ServiceConfig>)
     shown.forEach { s ->
         val go = { nav.tab(destination(s.type)) }
         if (status[s.id]?.online == false) {
-            out += Attn(s, Level.Alarm, "${s.name} isn't answering. ${status[s.id]?.error ?: ""}".trim(), "Open", go)
+            out += Attn(s, Need.Alarm, "${s.name} isn't answering. ${status[s.id]?.error ?: ""}".trim(), "Open", go)
             return@forEach
         }
         when (s.type) {
             ServiceType.SEERR -> {
                 val waiting = requests.filter { it.serviceId == s.id && it.pending }
                 if (waiting.isNotEmpty()) out += Attn(
-                    s, Level.Ask,
+                    s, Need.Ask,
                     "${waiting.size} ${if (waiting.size == 1) "request is" else "requests are"} waiting for you to approve: " +
                         waiting.take(3).joinToString(", ") { "${it.title} (${it.requestedBy})" } + if (waiting.size > 3) "…" else "",
                     "Review", go
                 )
             }
             ServiceType.PROWLARR -> indexers?.filter { it.troubled }?.takeIf { it.isNotEmpty() }?.let { bad ->
-                out += Attn(s, Level.Alarm, "${bad.joinToString { it.name }} ${if (bad.size == 1) "is" else "are"} failing searches", "Check", go)
+                out += Attn(s, Need.Alarm, "${bad.joinToString { it.name }} ${if (bad.size == 1) "is" else "are"} failing searches", "Check", go)
             }
             ServiceType.UNRAID -> unraid?.let { u ->
                 val sick = u.disks.filter { !it.healthy || it.errors > 0 }
-                if (!u.started) out += Attn(s, Level.Alarm, "The array is stopped", "Open", go)
-                if (sick.isNotEmpty()) out += Attn(s, Level.Alarm, "${sick.joinToString { it.name }} ${if (sick.size == 1) "needs" else "need"} a look", "Open", go)
+                if (!u.started) out += Attn(s, Need.Alarm, "The array is stopped", "Open", go)
+                if (sick.isNotEmpty()) out += Attn(s, Need.Alarm, "${sick.joinToString { it.name }} ${if (sick.size == 1) "needs" else "need"} a look", "Open", go)
                 val hot = u.disks.mapNotNull { d -> d.temp?.takeIf { it >= 50 }?.let { d.name to it } }
-                if (hot.isNotEmpty()) out += Attn(s, Level.Alarm, "Running hot: " + hot.joinToString { "${it.first} ${it.second}°C" }, "Open", go)
+                if (hot.isNotEmpty()) out += Attn(s, Need.Alarm, "Running hot: " + hot.joinToString { "${it.first} ${it.second}°C" }, "Open", go)
             }
             ServiceType.SONARR, ServiceType.RADARR -> {
                 val stuck = queue.filter { it.serviceId == s.id && it.problem != null }
                 if (stuck.isNotEmpty()) out += Attn(
-                    s, Level.Ask,
+                    s, Need.Ask,
                     "${stuck.size} ${if (stuck.size == 1) "download needs" else "downloads need"} a hand: ${stuck.first().title}" + if (stuck.size > 1) " and more" else "",
                     "Fix", { nav.tab(Tab.Downloads) }
                 )
@@ -301,7 +301,7 @@ private fun attention(vm: RudderViewModel, nav: Nav, shown: List<ServiceConfig>)
                     val key = "${j.user}:${j.playing!!.id}"
                     val first = JustStarted.firstSeen.getOrPut(key) { now }
                     if (now - first < 3 * 60_000) out += Attn(
-                        s, Level.News,
+                        s, Need.News,
                         "${j.user} started watching ${j.playing.series?.let { "$it · ${j.playing.name}" } ?: j.playing.name} on ${j.device}",
                         "See", go
                     )
@@ -314,7 +314,7 @@ private fun attention(vm: RudderViewModel, nav: Nav, shown: List<ServiceConfig>)
 }
 
 @Composable
-private fun levelColour(l: Level) = when (l) { Level.Ask -> Palette.Amber; Level.Alarm -> Palette.Red; Level.News -> Palette.Green }
+private fun levelColour(l: Need) = when (l) { Need.Ask -> Palette.Amber; Need.Alarm -> Palette.Red; Need.News -> Palette.Green }
 
 /** The "needs you" strip at the top of the dashboard: one clear line per thing, with a button. */
 @Composable
@@ -332,7 +332,7 @@ private fun AttentionBar(items: List<Attn>) {
                 Mascot(a.s.type, 40.dp)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(
-                        when (a.level) { Level.Ask -> "Waiting for you"; Level.Alarm -> "Needs a look"; Level.News -> "Just now" } + " · ${a.s.name}",
+                        when (a.level) { Need.Ask -> "Waiting for you"; Need.Alarm -> "Needs a look"; Need.News -> "Just now" } + " · ${a.s.name}",
                         color = c, fontSize = tsp(12), fontWeight = FontWeight.Bold
                     )
                     Text(a.text, color = Palette.Text, fontSize = tsp(16), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -411,8 +411,8 @@ private fun ServiceTile(vm: RudderViewModel, nav: Nav, s: ServiceConfig, size: T
     val top = mine.firstOrNull()
     val mood = when {
         card.bad -> Mood.Sleep
-        top?.level == Level.Alarm || (card.warn && s.type != ServiceType.SEERR && top == null) -> Mood.Alarm
-        top?.level == Level.Ask -> Mood.Ask
+        top?.level == Need.Alarm || (card.warn && s.type != ServiceType.SEERR && top == null) -> Mood.Alarm
+        top?.level == Need.Ask -> Mood.Ask
         busy -> Mood.Busy
         else -> Mood.Ok
     }
