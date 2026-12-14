@@ -103,7 +103,8 @@ fun ManualImportScreen(vm: RudderViewModel, r: Route.ManualImport, nav: Nav) {
     LaunchedEffect(r.downloadId) {
         val c = client ?: run { error = "That app isn't set up any more"; return@LaunchedEffect }
         try {
-            val list = c.importCandidates(r.downloadId)
+            val list = c.importCandidates(r.downloadId, r.folder)
+            if (list.isEmpty()) error = "${svc?.name ?: "Sonarr/Radarr"} didn't find any video files there${if (r.folder.isNotBlank()) " (looked in ${r.folder})" else ""}."
             files = list
             selected = list.map { it.path }.toSet()
         } catch (e: Exception) {

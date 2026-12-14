@@ -76,6 +76,23 @@ fun MoveTorrentSheet(vm: RudderViewModel, list: List<Torrent>, onDone: (String?)
     var confirm by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Shortcuts to the top level and your library folders, so other shares are a tap away.
+    var top by remember { mutableStateOf<List<String>>(emptyList()) }
+    var libraries by remember { mutableStateOf<List<Triple<String, String, Boolean>>>(emptyList()) } // path, app name, visible to the torrent app
+    var showHelp by remember { mutableStateOf(false) }
+    val nav = LocalNav.current
+    LaunchedEffect(Unit) {
+        val tops = runCatching { client?.folders("/") }.getOrNull()
+        top = tops.orEmpty()
+        val arrs = ServiceStore.services.value.filter { it.type == ServiceType.SONARR || it.type == ServiceType.RADARR }
+        libraries = arrs.flatMap { s -> runCatching { ArrClient(s).rootFolders() }.getOrDefault(emptyList()).map { it.trimEnd('/') to s.name } }
+            .distinctBy { it.first }
+            .map { (p, app) ->
+                // Can the torrent app see it? If it can list folders, ask; otherwise assume yes.
+                val seen = if (tops == null) true else runCatching { client?.folders(p) != null }.getOrDefault(false)
+                Triple(p, app, seen)
+            }
+    }
 
     LaunchedEffect(path) {
         folders = null
@@ -99,6 +116,51 @@ fun MoveTorrentSheet(vm: RudderViewModel, list: List<Torrent>, onDone: (String?)
             Text(if (list.size == 1) "Move files" else "Move ${list.size} torrents", color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             Text(if (list.size == 1) t.name else list.joinToString(", ") { it.name }, color = Palette.Dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (list.size == 1 && t.savePath.isNotBlank()) Text("Now in ${t.savePath}", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            // Places: the top level, your library folders, then starred and recent spots.
+            androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { com.wellsey.rudder.ui.components.Pill("Top level", path == "/") { path = "/" } }
+                items(top.filter { p -> libraries.none { it.first == p.trimEnd('/') } }) { p ->
+                    com.wellsey.rudder.ui.components.Pill(p.trimEnd('/').substringAfterLast('/').ifBlank { p }, path == p.trimEnd('/')) { path = p.trimEnd('/') }
+                }
+                items(libraries) { (p, app, seen) ->
+                    com.wellsey.rudder.ui.components.Pill("${p.substringAfterLast('/').ifBlank { p }} ($app)", path == p) {
+                        if (seen) path = p else showHelp = true
+                    }
+                }
+            }
+            val hidden = libraries.filter { !it.third }
+            if (hidden.isNotEmpty()) Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass().padding(12.dp)) {
+                Text(
+                    "${svc?.name ?: "Your torrent app"} can't see ${hidden.joinToString { it.first }}",
+                    color = Palette.Amber, fontWeight = FontWeight.SemiBold, fontSize = 13.sp
+                )
+                Text(
+                    "Each Docker app only sees the shares mapped into it, so your media share is out of its reach. Either let Sonarr or Radarr move it into your library (they can see both shares), or give the torrent app access.",
+                    color = Palette.Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
+                )
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (list.size == 1 && nav != null) {
+                        val arrs = ServiceStore.services.value.filter { it.type == ServiceType.SONARR || it.type == ServiceType.RADARR }
+                        val cat = t.category.lowercase()
+                        val guess = arrs.firstOrNull { a -> (a.type == ServiceType.SONARR && ("tv" in cat || "sonarr" in cat || "show" in cat)) || (a.type == ServiceType.RADARR && ("movie" in cat || "radarr" in cat || "film" in cat)) }
+                        val videoExt = Regex("""(?i)\.(mkv|mp4|avi|m4v|ts|mov|wmv)$""")
+                        val folder = if (videoExt.containsMatchIn(t.name)) t.savePath else t.savePath.trimEnd('/') + "/" + t.name
+                        (if (guess != null) listOf(guess) else arrs).forEach { a ->
+                            com.wellsey.rudder.ui.components.Pill(if (guess != null) "Import with ${a.name}" else if (a.type == ServiceType.SONARR) "It's a show" else "It's a film", true) {
+                                onClose()
+                                nav.open(Route.ManualImport(a.id, t.hash, t.name, folder))
+                            }
+                        }
+                    }
+                    com.wellsey.rudder.ui.components.Pill(if (showHelp) "Hide how" else "How to give access", false) { showHelp = !showHelp }
+                }
+                if (showHelp) Text(
+                    "In Unraid: Docker → click ${svc?.name ?: "your torrent app"} → Edit → \"Add another Path, Port, Variable…\" → Path. " +
+                        "Set Container Path to ${hidden.first().first} and Host Path to that share (for example /mnt/user/${hidden.first().first.trim('/').substringBefore('/')}), Access Mode Read/Write, then Apply. " +
+                        "Better still, map one parent share (like /data) holding both downloads and media into every app, so moves are instant.",
+                    color = Palette.Faint, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 8.dp)
+                )
+            }
             // Starred and recent places, so the usual spots are one tap.
             val spots = (starred.sorted() + recent.filter { it !in starred }).take(10)
             if (spots.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

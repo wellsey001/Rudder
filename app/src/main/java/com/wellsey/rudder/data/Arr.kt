@@ -406,8 +406,10 @@ class ArrClient(private val s: ServiceConfig) {
         call("PUT", "$api/config/downloadclient", dc.toString())
     }
 
-    suspend fun importCandidates(downloadId: String): List<ImportFile> {
-        val a = JSONArray(call("GET", "/api/v3/manualimport?downloadId=$downloadId&filterExistingFiles=false", timeoutMs = 60_000))
+    /** Files Sonarr/Radarr could import from a download (by its id) or from a folder on the server ([folder], as they see it). */
+    suspend fun importCandidates(downloadId: String, folder: String = ""): List<ImportFile> {
+        val by = if (folder.isNotBlank()) "folder=" + URLEncoder.encode(folder, "UTF-8") else "downloadId=$downloadId"
+        val a = JSONArray(call("GET", "/api/v3/manualimport?$by&filterExistingFiles=false", timeoutMs = 60_000))
         return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
             val eps = o.optJSONArray("episodes")
             val epList = if (eps == null) emptyList() else (0 until eps.length()).map { eps.getJSONObject(it) }

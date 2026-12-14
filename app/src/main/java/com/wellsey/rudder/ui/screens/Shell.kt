@@ -183,7 +183,7 @@ sealed interface Route {
     /** Something shared into Rudder from another app (a link or a title). */
     data class Shared(val text: String) : Route
     /** Match the files in a download to a show/film, episodes, quality and language by hand, then import. */
-    data class ManualImport(val serviceId: String, val downloadId: String, val title: String) : Route
+    data class ManualImport(val serviceId: String, val downloadId: String, val title: String, val folder: String = "") : Route
     data class EditService(val id: String?) : Route
     data object Settings : Route
     data class Season(val key: String, val season: Int) : Route
