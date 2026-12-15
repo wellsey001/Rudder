@@ -262,7 +262,7 @@ private fun MenuRow(type: ServiceType, title: String, subtitle: String, level: L
         Modifier.press(onClick = onClick).fillMaxWidth().clip(RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Mascot(type, 46.dp, wave, delayMs)
+        Mascot(type, 46.dp, wave, delayMs, idle = true)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp)

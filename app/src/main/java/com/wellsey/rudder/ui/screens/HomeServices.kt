@@ -111,21 +111,40 @@ fun mascotName(t: ServiceType): String = when (t) {
 
 /** A mascot on a soft circle of its service's colour. */
 @Composable
-fun Mascot(t: ServiceType, size: Dp = 44.dp, wave: Int = 0, delayMs: Long = 0) {
-    // Each time [wave] goes up, the mascot plays its hello once: arm up, waves, back to rest.
+fun Mascot(t: ServiceType, size: Dp = 44.dp, wave: Int = 0, delayMs: Long = 0, idle: Boolean = false) {
+    // Each time [wave] goes up, the mascot does its double wave. With [idle], it also looks around,
+    // winks and waves now and then by itself (the same moves as the dashboard).
     val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var move by remember { androidx.compose.runtime.mutableStateOf<com.wellsey.rudder.ui.components.Move?>(null) }
+    suspend fun play(m: com.wellsey.rudder.ui.components.Move) {
+        move = m
+        progress.snapTo(0f)
+        progress.animateTo(1f, androidx.compose.animation.core.tween(m.ms, easing = androidx.compose.animation.core.LinearEasing))
+        move = null
+        progress.snapTo(0f)
+    }
     androidx.compose.runtime.LaunchedEffect(wave) {
         if (wave == 0) return@LaunchedEffect
         kotlinx.coroutines.delay(delayMs)
-        progress.snapTo(0f)
-        progress.animateTo(1f, androidx.compose.animation.core.tween(3600, easing = androidx.compose.animation.core.LinearEasing))
-        progress.snapTo(0f)
+        play(com.wellsey.rudder.ui.components.Move.DoubleWave)
+    }
+    if (idle) androidx.compose.runtime.LaunchedEffect(Unit) {
+        val rnd = kotlin.random.Random(t.ordinal * 7 + 3)
+        while (true) {
+            kotlinx.coroutines.delay(6000L + rnd.nextLong(10000))
+            if (move == null) play(
+                when (rnd.nextInt(3)) { 0 -> com.wellsey.rudder.ui.components.Move.LookAround; 1 -> com.wellsey.rudder.ui.components.Move.Wink; else -> com.wellsey.rudder.ui.components.Move.DoubleWave }
+            )
+        }
     }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Box(Modifier.size(size).clip(CircleShape).background(Color(t.colour).copy(alpha = 0.16f)))
         val rig = rigOf(t)
-        if (rig != null) com.wellsey.rudder.ui.components.RigView(rig, size * 1.0f, progress.value)
-        else androidx.compose.material3.Icon(
+        val m = move
+        if (rig != null) {
+            if (m != null) com.wellsey.rudder.ui.components.MovingMascot(rig, m, progress.value, size)
+            else com.wellsey.rudder.ui.components.RigView(rig, size, 0f)
+        } else androidx.compose.material3.Icon(
             com.wellsey.rudder.ui.components.serviceIcon(t), null, tint = Color(t.colour),
             modifier = Modifier.size(size * 0.52f).graphicsLayer { rotationZ = kotlin.math.sin(progress.value * 6.283f * 3) * 14f }
         )
@@ -329,7 +348,7 @@ fun ServiceCardsGrid(vm: RudderViewModel, nav: Nav, shown: List<ServiceConfig>) 
                     val c = cardFor(vm, s)
                     Column(Modifier.press { nav.tab(destination(s.type)) }.weight(1f).glass().padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Mascot(s.type, 40.dp)
+                            LiveMascot(vm, nav, s, 40.dp)
                             Spacer(Modifier.width(10.dp))
                             Text(s.name, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -394,15 +413,11 @@ private fun HomeCardsEditor(vm: RudderViewModel, editing: Boolean, onDoneEditing
 /** An empty page with a friendly mascot, who waves when the page appears. [t] null is Cap'n Rudd. */
 @Composable
 fun MascotEmpty(t: ServiceType?, title: String, text: String, modifier: Modifier = Modifier) {
-    val p = remember { androidx.compose.animation.core.Animatable(0f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(250)
-        p.animateTo(1f, androidx.compose.animation.core.tween(3600, easing = androidx.compose.animation.core.LinearEasing))
-        p.snapTo(0f)
-    }
+    var taps by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     Column(modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        com.wellsey.rudder.ui.components.RigView(
-            t?.let { rigOf(it) } ?: com.wellsey.rudder.ui.components.MascotRigs.rudder, 120.dp, p.value
+        com.wellsey.rudder.ui.components.ActingRig(
+            t?.let { rigOf(it) } ?: com.wellsey.rudder.ui.components.MascotRigs.rudder, 120.dp,
+            tap = taps, seed = t?.ordinal ?: 99, modifier = Modifier.press { taps++ }
         )
         Text(title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 6.dp))
         Text(

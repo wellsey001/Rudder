@@ -365,17 +365,10 @@ private fun Welcome(nav: Nav) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Cap'n Rudd tips his hat when you arrive, and again whenever you tap him.
-        var hello by remember { mutableStateOf(1) }
-        val p = remember { androidx.compose.animation.core.Animatable(0f) }
-        androidx.compose.runtime.LaunchedEffect(hello) {
-            kotlinx.coroutines.delay(300)
-            p.snapTo(0f)
-            p.animateTo(1f, androidx.compose.animation.core.tween(3600, easing = androidx.compose.animation.core.LinearEasing))
-            p.snapTo(0f)
-        }
-        com.wellsey.rudder.ui.components.RigView(
-            com.wellsey.rudder.ui.components.MascotRigs.rudder, 160.dp, p.value,
-            Modifier.press { hello++ }.semantics { contentDescription = "Cap'n Rudd, the Rudder otter" }
+        var hello by remember { mutableStateOf(0) }
+        com.wellsey.rudder.ui.components.ActingRig(
+            com.wellsey.rudder.ui.components.MascotRigs.rudder, 160.dp, tap = hello, seed = 5,
+            modifier = Modifier.press { hello++ }.semantics { contentDescription = "Cap'n Rudd, the Rudder otter" }
         )
         Text("Ahoy! I'm Cap'n Rudd.", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
         Text("Let's get your crew aboard.", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))

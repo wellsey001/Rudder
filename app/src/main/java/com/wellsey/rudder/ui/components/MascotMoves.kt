@@ -333,3 +333,32 @@ private fun androidx.compose.foundation.layout.BoxScope.Extras(move: Move, p: Fl
         }
     }
 }
+
+/**
+ * A mascot that greets you with [first] (if any), then — with [idle] — looks around, winks and waves now
+ * and then. Each time [tap] goes up it does a spin and bow. For mascots that aren't tied to a service's state.
+ */
+@Composable
+fun ActingRig(rig: Rig, size: Dp, first: Move? = Move.DoubleWave, idle: Boolean = true, tap: Int = 0, seed: Int = 1, modifier: Modifier = Modifier) {
+    val p = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    var move by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Move?>(null) }
+    suspend fun play(m: Move) {
+        move = m
+        p.snapTo(0f)
+        p.animateTo(1f, androidx.compose.animation.core.tween(m.ms, easing = androidx.compose.animation.core.LinearEasing))
+        move = null
+        p.snapTo(0f)
+    }
+    androidx.compose.runtime.LaunchedEffect(tap) {
+        if (tap > 0) play(Move.SpinBow)
+        else first?.let { kotlinx.coroutines.delay(300); play(it) }
+        if (!idle) return@LaunchedEffect
+        val rnd = kotlin.random.Random(seed)
+        while (true) {
+            kotlinx.coroutines.delay(7000L + rnd.nextLong(10000))
+            play(when (rnd.nextInt(3)) { 0 -> Move.LookAround; 1 -> Move.Wink; else -> Move.DoubleWave })
+        }
+    }
+    val m = move
+    if (m != null) MovingMascot(rig, m, p.value, size, modifier = modifier) else RigView(rig, size, 0f, modifier)
+}

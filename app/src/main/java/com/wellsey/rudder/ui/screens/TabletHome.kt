@@ -94,7 +94,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** How a mascot looks right now, from its service's state. */
-private enum class Mood { Ok, Busy, Ask, Alarm, Sleep }
+internal enum class Mood { Ok, Busy, Ask, Alarm, Sleep }
 
 private data class Placed(val s: ServiceConfig, val size: TileSize, val col: Int, val row: Int)
 
@@ -244,9 +244,9 @@ val LocalTabletScale = androidx.compose.runtime.compositionLocalOf { 1f }
 private fun tsp(v: Int) = (v * LocalTabletScale.current).sp
 
 /** What needs you, worked out from what Rudder already knows. Ask = waiting on you, Alarm = something's wrong, News = just happened. */
-private enum class Need { Ask, Alarm, News }
+internal enum class Need { Ask, Alarm, News }
 
-private data class Attn(val s: ServiceConfig, val level: Need, val text: String, val action: String, val go: () -> Unit)
+internal data class Attn(val s: ServiceConfig, val level: Need, val text: String, val action: String, val go: () -> Unit)
 
 /** Who started watching recently (Jellyfin), remembered for a few minutes so it stands out. */
 private object JustStarted {
@@ -254,7 +254,7 @@ private object JustStarted {
 }
 
 @Composable
-private fun attention(vm: RudderViewModel, nav: Nav, shown: List<ServiceConfig>): List<Attn> {
+internal fun attention(vm: RudderViewModel, nav: Nav, shown: List<ServiceConfig>): List<Attn> {
     val status by vm.status.collectAsState()
     val requests by vm.requests.collectAsState()
     val indexers by vm.indexers.collectAsState()
@@ -401,35 +401,12 @@ private fun ServiceTile(vm: RudderViewModel, nav: Nav, s: ServiceConfig, size: T
         }
     }
 
-    val busy = when (s.type) {
-        ServiceType.QBITTORRENT, ServiceType.TRANSMISSION, ServiceType.DELUGE -> torrents.any { it.serviceId == s.id && it.group == "Downloading" && it.dlSpeed > 0 }
-        ServiceType.SABNZBD, ServiceType.NZBGET -> usenet.firstOrNull { it.serviceId == s.id }?.let { it.speed > 0 } == true
-        ServiceType.JELLYFIN -> jellyfin?.sessions?.any { it.playing != null && !it.paused } == true
-        ServiceType.PLEX, ServiceType.EMBY, ServiceType.TAUTULLI -> (summaries[s.id]?.big?.toIntOrNull() ?: 0) > 0
-        else -> false
-    }
     val mine = attn.filter { it.s.id == s.id }
     val top = mine.firstOrNull()
-    val mood = when {
-        card.bad -> Mood.Sleep
-        top?.level == Need.Alarm || (card.warn && s.type != ServiceType.SEERR && top == null) -> Mood.Alarm
-        top?.level == Need.Ask -> Mood.Ask
-        busy -> Mood.Busy
-        else -> Mood.Ok
-    }
-
-    // A little party when something finishes: downloads stop, or a new episode or film lands.
-    var party by remember { mutableIntStateOf(0) }
-    var partyKind by remember { mutableStateOf(Party.DownloadsDone) }
-    var lastMood by remember { mutableStateOf(mood) }
-    val gotIt = calendar.count { it.serviceId == s.id && it.hasFile }
-    var lastGot by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(mood, gotIt) {
-        if (lastMood == Mood.Busy && mood == Mood.Ok && !(s.type == ServiceType.JELLYFIN || s.type == ServiceType.PLEX || s.type == ServiceType.EMBY)) { partyKind = Party.DownloadsDone; party++ }
-        if (lastGot >= 0 && gotIt > lastGot) { partyKind = Party.NewArrival; party++ }
-        lastMood = mood
-        lastGot = gotIt
-    }
+    val ms = rememberMood(vm, s, mine)
+    val mood = ms.mood
+    val party = ms.party
+    val partyKind = ms.kind
 
     val big = size != TileSize.Small
     val edge = when (mood) { Mood.Alarm -> Palette.Red; Mood.Ask -> Palette.Amber; else -> null }
@@ -476,7 +453,7 @@ private fun moodColour(m: Mood) = when (m) { Mood.Ok -> Palette.Green; Mood.Busy
 private fun moodText(m: Mood) = when (m) { Mood.Ok -> "all good"; Mood.Busy -> "working"; Mood.Ask -> "waiting for you"; Mood.Alarm -> "needs a look"; Mood.Sleep -> "not answering" }
 
 /** Why a mascot is celebrating: a new episode or film arrived, or downloads finished. */
-private enum class Party { NewArrival, DownloadsDone }
+internal enum class Party { NewArrival, DownloadsDone }
 
 /**
  * The mascot acting out its mood with character moves (the same kind as the wave): a double wave when the
@@ -485,7 +462,7 @@ private enum class Party { NewArrival, DownloadsDone }
  * jumping for joy or cheering when something finishes; a yawn in the evening; a spin and bow when tapped.
  */
 @Composable
-private fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: Int, partyKind: Party, sign: String) {
+internal fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: Int, partyKind: Party, sign: String) {
     val rig = remember(t) { rigOf(t) }
     if (rig == null) { Mascot(t, size); return }
     var move by remember { mutableStateOf<com.wellsey.rudder.ui.components.Move?>(null) }
@@ -860,7 +837,7 @@ private fun Gauge(label: String, value: Float, sub: String, modifier: Modifier) 
 
 
 /** What a mascot's sign says when it's waiting for you. */
-private fun signText(s: ServiceConfig, mine: List<Attn>): String {
+internal fun signText(s: ServiceConfig, mine: List<Attn>): String {
     val a = mine.firstOrNull { it.level == Need.Ask } ?: return ""
     val n = Regex("""^\d+""").find(a.text)?.value
     return when (s.type) {
@@ -868,4 +845,60 @@ private fun signText(s: ServiceConfig, mine: List<Attn>): String {
         ServiceType.SONARR, ServiceType.RADARR -> "Help\nplease!"
         else -> "Hey!"
     }
+}
+
+
+/** A mascot's mood right now, and a counter that goes up each time it has something to celebrate. */
+internal class MoodState(val mood: Mood, val party: Int, val kind: Party)
+
+@Composable
+internal fun rememberMood(vm: RudderViewModel, s: ServiceConfig, mine: List<Attn>): MoodState {
+    val card = cardFor(vm, s)
+    val torrents by vm.torrents.collectAsState()
+    val usenet by vm.usenet.collectAsState()
+    val jellyfin by vm.jellyfin.collectAsState()
+    val summaries by vm.summaries.collectAsState()
+    val calendar by vm.calendar.collectAsState()
+    val busy = when (s.type) {
+        ServiceType.QBITTORRENT, ServiceType.TRANSMISSION, ServiceType.DELUGE -> torrents.any { it.serviceId == s.id && it.group == "Downloading" && it.dlSpeed > 0 }
+        ServiceType.SABNZBD, ServiceType.NZBGET -> usenet.firstOrNull { it.serviceId == s.id }?.let { it.speed > 0 } == true
+        ServiceType.JELLYFIN -> jellyfin?.sessions?.any { it.playing != null && !it.paused } == true
+        ServiceType.PLEX, ServiceType.EMBY, ServiceType.TAUTULLI -> (summaries[s.id]?.big?.toIntOrNull() ?: 0) > 0
+        else -> false
+    }
+    val top = mine.firstOrNull()
+    val mood = when {
+        card.bad -> Mood.Sleep
+        top?.level == Need.Alarm || (card.warn && s.type != ServiceType.SEERR && top == null) -> Mood.Alarm
+        top?.level == Need.Ask -> Mood.Ask
+        busy -> Mood.Busy
+        else -> Mood.Ok
+    }
+    // A little party when something finishes: downloads stop, or a new episode or film lands.
+    var party by remember { mutableIntStateOf(0) }
+    var kind by remember { mutableStateOf(Party.DownloadsDone) }
+    var lastMood by remember { mutableStateOf(mood) }
+    val gotIt = calendar.count { it.serviceId == s.id && it.hasFile }
+    var lastGot by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(mood, gotIt) {
+        val watcher = s.type == ServiceType.JELLYFIN || s.type == ServiceType.PLEX || s.type == ServiceType.EMBY || s.type == ServiceType.TAUTULLI
+        if (lastMood == Mood.Busy && mood == Mood.Ok && !watcher) { kind = Party.DownloadsDone; party++ }
+        if (lastGot >= 0 && gotIt > lastGot) { kind = Party.NewArrival; party++ }
+        lastMood = mood
+        lastGot = gotIt
+    }
+    return MoodState(mood, party, kind)
+}
+
+/**
+ * A service's mascot, alive: it acts out how the service is doing (the same moves as the tablet dashboard).
+ * Used on the phone's Home cards too.
+ */
+@Composable
+fun LiveMascot(vm: RudderViewModel, nav: Nav, s: ServiceConfig, size: Dp) {
+    val mine = attention(vm, nav, listOf(s))
+    val ms = rememberMood(vm, s, mine)
+    // Small mascots get a short sign, so it's still readable.
+    val sign = signText(s, mine).let { t -> if (size < 56.dp) t.substringBefore('\n').substringBefore(' ') else t }
+    MoodMascot(s.type, ms.mood, size, s.id.hashCode(), ms.party, ms.kind, sign)
 }
