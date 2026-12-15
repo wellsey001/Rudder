@@ -77,8 +77,8 @@ enum class Move(
     ),
     Wink(
         3000,
-        tr(0 at 0, 0.2 at 0, 0.32 at 70, 0.52 at 70, 0.64 at 0, 1 at 0),
-        tr(0 at 1, 0.3 at 1, 0.31 at 0, 0.42 at 0, 0.43 at 1, 1 at 1),
+        tr(0 at 0, 0.2 at 0, 0.3 at 40, 0.52 at 40, 0.64 at 0, 1 at 0),
+        tr(0 at 1, 0.3 at 1, 0.31 at 0, 0.38 at 0, 0.39 at 1, 0.44 at 1, 0.45 at 0, 0.52 at 0, 0.53 at 1, 1 at 1),
         Anim(rot = tr(0 at 0, 0.22 at 0, 0.32 at 4, 0.52 at 4, 0.64 at 0, 1 at 0), tx = null, ty = null, scale = null, alpha = null),
         tr(0 at 0, 0.3 at 0, 0.36 at -6, 0.42 at 5, 0.48 at 0, 1 at 0),
         MoveExtra.None,
@@ -117,9 +117,9 @@ enum class Move(
     ),
     LookAround(
         4000,
-        tr(0 at 0, 1 at 0),
+        tr(0 at 0, 0.1 at 0, 0.2 at 62, 0.66 at 62, 0.78 at 0, 1 at 0),
         tr(0 at 1, 0.44 at 1, 0.45 at 0, 0.47 at 1, 1 at 1),
-        Anim(rot = tr(0 at 0, 0.1 at 0, 0.2 at -4, 0.38 at -4, 0.48 at 4, 0.66 at 4, 0.76 at 0, 1 at 0), tx = tr(0 at 0, 0.1 at 0, 0.2 at -4, 0.38 at -4, 0.48 at 4, 0.66 at 4, 0.76 at 0, 1 at 0), ty = null, scale = null, alpha = null),
+        Anim(rot = tr(0 at 0, 0.1 at 0, 0.2 at -9, 0.38 at -9, 0.48 at 9, 0.66 at 9, 0.76 at 0, 1 at 0), tx = tr(0 at 0, 0.1 at 0, 0.2 at -8, 0.38 at -8, 0.48 at 8, 0.66 at 8, 0.76 at 0, 1 at 0), ty = tr(0 at 0, 0.2 at -3, 0.66 at -3, 0.76 at 0, 1 at 0), scale = null, alpha = null),
         tr(0 at 0, 0.7 at 0, 0.78 at -8, 0.84 at 6, 0.9 at 0, 1 at 0),
         MoveExtra.None,
     ),
@@ -341,7 +341,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Extras(move: Move, p: Fl
  * and then. Each time [tap] goes up it does a spin and bow. For mascots that aren't tied to a service's state.
  */
 @Composable
-fun ActingRig(rig: Rig, size: Dp, first: Move? = Move.DoubleWave, idle: Boolean = true, tap: Int = 0, seed: Int = 1, modifier: Modifier = Modifier) {
+fun ActingRig(rig: Rig, size: Dp, first: Move? = Move.DoubleWave, idle: Boolean = true, tap: Int = 0, seed: Int = 1, show: Int = 0, modifier: Modifier = Modifier) {
     val p = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
     var move by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Move?>(null) }
     suspend fun play(m: Move) {
@@ -351,16 +351,41 @@ fun ActingRig(rig: Rig, size: Dp, first: Move? = Move.DoubleWave, idle: Boolean 
         move = null
         p.snapTo(0f)
     }
-    androidx.compose.runtime.LaunchedEffect(tap) {
-        if (tap > 0) play(Move.SpinBow)
+    androidx.compose.runtime.LaunchedEffect(tap, show) {
+        if (show > 0) play(Move.entries[(show - 1) % Move.entries.size])
+        else if (tap > 0) play(Move.SpinBow)
         else first?.let { kotlinx.coroutines.delay(300); play(it) }
         if (!idle) return@LaunchedEffect
-        val rnd = kotlin.random.Random(seed)
+        val rnd = kotlin.random.Random(seed + tap + show)
+        var last: Move? = null
         while (true) {
-            kotlinx.coroutines.delay(7000L + rnd.nextLong(10000))
-            play(when (rnd.nextInt(3)) { 0 -> Move.LookAround; 1 -> Move.Wink; else -> Move.DoubleWave })
+            kotlinx.coroutines.delay(6000L + rnd.nextLong(9000))
+            val m = MovePicker.idle(rnd, last)
+            last = m
+            play(m)
         }
     }
     val m = move
     if (m != null) MovingMascot(rig, m, p.value, size, modifier = modifier) else RigView(rig, size, 0f, modifier)
+}
+
+
+/** Picks what a happy, idle mascot does next: a good mix, never the same thing twice in a row. */
+object MovePicker {
+    private val day = listOf(
+        Move.LookAround to 18, Move.Wink to 16, Move.Dance to 12, Move.Cheer to 10, Move.SpinBow to 10,
+        Move.JumpForJoy to 8, Move.DoubleWave to 8, Move.Yawn to 5, Move.TapTap to 5,
+    )
+
+    fun idle(rnd: kotlin.random.Random, last: Move?): Move {
+        val h = java.time.LocalTime.now().hour
+        val evening = h >= 21 || h < 6
+        val pool = day.map { (m, w) -> m to if (m == Move.Yawn && evening) 25 else w }.filter { it.first != last }
+        var r = rnd.nextInt(pool.sumOf { it.second })
+        for ((m, w) in pool) { if (r < w) return m; r -= w }
+        return Move.LookAround
+    }
+
+    /** How a mascot says hello when it first appears. */
+    fun hello(rnd: kotlin.random.Random): Move = listOf(Move.DoubleWave, Move.DoubleWave, Move.JumpForJoy, Move.Cheer, Move.Dance, Move.SpinBow)[rnd.nextInt(6)]
 }

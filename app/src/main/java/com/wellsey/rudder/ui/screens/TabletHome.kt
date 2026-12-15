@@ -84,6 +84,7 @@ import com.wellsey.rudder.ui.components.TabletPrefs
 import com.wellsey.rudder.ui.components.TileSize
 import com.wellsey.rudder.ui.components.glass
 import com.wellsey.rudder.ui.components.press
+import com.wellsey.rudder.ui.components.pressLong
 import com.wellsey.rudder.util.Fmt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -468,6 +469,8 @@ internal fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: 
     var move by remember { mutableStateOf<com.wellsey.rudder.ui.components.Move?>(null) }
     val p = remember { androidx.compose.animation.core.Animatable(0f) }
     var taps by remember { mutableIntStateOf(0) }
+    var shows by remember { mutableIntStateOf(0) }
+    var seenShows by remember { mutableIntStateOf(0) }
     var greeted by remember { mutableStateOf(false) }
     var seenParty by remember { mutableIntStateOf(party) }
     var seenTaps by remember { mutableIntStateOf(0) }
@@ -484,14 +487,15 @@ internal fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: 
         p.snapTo(0f)
     }
 
-    LaunchedEffect(mood, party, taps) {
-        // Something just happened: that comes first.
+    LaunchedEffect(mood, party, taps, shows) {
+        // Something just happened: that comes first. A long press shows off every move in turn.
+        if (shows != seenShows) { seenShows = shows; play(Move.entries[(shows - 1) % Move.entries.size]) }
         if (taps != seenTaps) { seenTaps = taps; play(Move.SpinBow) }
         if (party != seenParty) { seenParty = party; if (partyKind == Party.NewArrival) play(Move.JumpForJoy, 2) else play(Move.Cheer) }
         if (!greeted && mood != Mood.Sleep) {
             greeted = true
             delay(rnd.nextLong(1800))
-            play(Move.DoubleWave)
+            play(com.wellsey.rudder.ui.components.MovePicker.hello(rnd))
         }
         when (mood) {
             Mood.Sleep -> { while (true) play(Move.Asleep) }
@@ -501,24 +505,20 @@ internal fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: 
                 if (watcher) { while (true) { play(Move.Dance, 2); delay(2500) } }
                 else { while (true) { delay(4000L + rnd.nextLong(4000)); play(Move.LookAround) } }
             }
-            Mood.Ok -> while (true) {
-                delay(8000L + rnd.nextLong(14000))
-                val evening = java.time.LocalTime.now().hour >= 21 || java.time.LocalTime.now().hour < 6
-                val r = rnd.nextInt(100)
-                play(
-                    when {
-                        evening && r < 30 -> Move.Yawn
-                        r < 40 -> Move.LookAround
-                        r < 75 -> Move.Wink
-                        else -> Move.DoubleWave
-                    }
-                )
+            Mood.Ok -> {
+                var last: Move? = null
+                while (true) {
+                    delay(6000L + rnd.nextLong(10000))
+                    val next = com.wellsey.rudder.ui.components.MovePicker.idle(rnd, last)
+                    last = next
+                    play(next)
+                }
             }
         }
         Unit
     }
 
-    Box(Modifier.size(size).press { taps++ }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).pressLong(onLongClick = { shows++ }, onClick = { taps++ }), contentAlignment = Alignment.Center) {
         Box(Modifier.size(size).clip(CircleShape).background(Color(t.colour).copy(alpha = 0.16f)))
         val m = move
         if (m != null) com.wellsey.rudder.ui.components.MovingMascot(rig, m, p.value, size, sign)

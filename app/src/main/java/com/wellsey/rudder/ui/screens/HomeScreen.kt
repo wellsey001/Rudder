@@ -1,6 +1,7 @@
 package com.wellsey.rudder.ui.screens
 
 import com.wellsey.rudder.ui.components.press
+import com.wellsey.rudder.ui.components.pressLong
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -366,9 +367,10 @@ private fun Welcome(nav: Nav) {
     ) {
         // Cap'n Rudd tips his hat when you arrive, and again whenever you tap him.
         var hello by remember { mutableStateOf(0) }
+        var shows by remember { mutableStateOf(0) }
         com.wellsey.rudder.ui.components.ActingRig(
-            com.wellsey.rudder.ui.components.MascotRigs.rudder, 160.dp, tap = hello, seed = 5,
-            modifier = Modifier.press { hello++ }.semantics { contentDescription = "Cap'n Rudd, the Rudder otter" }
+            com.wellsey.rudder.ui.components.MascotRigs.rudder, 160.dp, tap = hello, show = shows, seed = 5,
+            modifier = Modifier.pressLong(onLongClick = { shows++ }, onClick = { hello++ }).semantics { contentDescription = "Cap'n Rudd, the Rudder otter" }
         )
         Text("Ahoy! I'm Cap'n Rudd.", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
         Text("Let's get your crew aboard.", color = Palette.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))

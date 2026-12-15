@@ -2,6 +2,7 @@ package com.wellsey.rudder.ui.screens
 
 import androidx.compose.runtime.setValue
 import com.wellsey.rudder.ui.components.press
+import com.wellsey.rudder.ui.components.pressLong
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.Image
@@ -131,11 +132,14 @@ fun Mascot(t: ServiceType, size: Dp = 44.dp, wave: Int = 0, delayMs: Long = 0, i
     }
     if (idle) androidx.compose.runtime.LaunchedEffect(Unit) {
         val rnd = kotlin.random.Random(t.ordinal * 7 + 3)
+        var last: com.wellsey.rudder.ui.components.Move? = null
         while (true) {
             kotlinx.coroutines.delay(6000L + rnd.nextLong(10000))
-            if (move == null) play(
-                when (rnd.nextInt(3)) { 0 -> com.wellsey.rudder.ui.components.Move.LookAround; 1 -> com.wellsey.rudder.ui.components.Move.Wink; else -> com.wellsey.rudder.ui.components.Move.DoubleWave }
-            )
+            if (move == null) {
+                val next = com.wellsey.rudder.ui.components.MovePicker.idle(rnd, last)
+                last = next
+                play(next)
+            }
         }
     }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
@@ -415,10 +419,12 @@ private fun HomeCardsEditor(vm: RudderViewModel, editing: Boolean, onDoneEditing
 @Composable
 fun MascotEmpty(t: ServiceType?, title: String, text: String, modifier: Modifier = Modifier) {
     var taps by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var shows by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     Column(modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         com.wellsey.rudder.ui.components.ActingRig(
             t?.let { rigOf(it) } ?: com.wellsey.rudder.ui.components.MascotRigs.rudder, 120.dp,
-            tap = taps, seed = t?.ordinal ?: 99, modifier = Modifier.press { taps++ }
+            tap = taps, show = shows, seed = t?.ordinal ?: 99,
+            modifier = Modifier.pressLong(onLongClick = { shows++ }, onClick = { taps++ })
         )
         Text(title, color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 6.dp))
         Text(
