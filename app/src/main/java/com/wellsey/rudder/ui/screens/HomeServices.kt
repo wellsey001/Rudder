@@ -118,7 +118,8 @@ fun Mascot(t: ServiceType, size: Dp = 44.dp, wave: Int = 0, delayMs: Long = 0, i
     // winks and waves now and then by itself (the same moves as the dashboard).
     val progress = remember { androidx.compose.animation.core.Animatable(0f) }
     var move by remember { androidx.compose.runtime.mutableStateOf<com.wellsey.rudder.ui.components.Move?>(null) }
-    suspend fun play(m: com.wellsey.rudder.ui.components.Move) {
+    suspend fun play(m0: com.wellsey.rudder.ui.components.Move) {
+        val m = com.wellsey.rudder.ui.components.MovePicker.swap(m0)
         move = m
         progress.snapTo(0f)
         progress.animateTo(1f, androidx.compose.animation.core.tween(m.ms, easing = androidx.compose.animation.core.LinearEasing))

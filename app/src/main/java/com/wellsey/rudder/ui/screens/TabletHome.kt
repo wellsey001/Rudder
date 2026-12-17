@@ -477,7 +477,8 @@ internal fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: 
     val rnd = remember(seed) { kotlin.random.Random(seed) }
     val watcher = t == ServiceType.JELLYFIN || t == ServiceType.PLEX || t == ServiceType.EMBY || t == ServiceType.TAUTULLI || t == ServiceType.JELLYSTAT
 
-    suspend fun play(m: com.wellsey.rudder.ui.components.Move, times: Int = 1) {
+    suspend fun play(m0: com.wellsey.rudder.ui.components.Move, times: Int = 1) {
+        val m = com.wellsey.rudder.ui.components.MovePicker.swap(m0)
         move = m
         repeat(times) {
             p.snapTo(0f)
@@ -489,7 +490,7 @@ internal fun MoodMascot(t: ServiceType, mood: Mood, size: Dp, seed: Int, party: 
 
     LaunchedEffect(mood, party, taps, shows) {
         // Something just happened: that comes first. A long press shows off every move in turn.
-        if (shows != seenShows) { seenShows = shows; play(Move.entries[(shows - 1) % Move.entries.size]) }
+        if (shows != seenShows) { seenShows = shows; play(com.wellsey.rudder.ui.components.MovePicker.showList().let { it[(shows - 1) % it.size] }) }
         if (taps != seenTaps) { seenTaps = taps; play(Move.SpinBow) }
         if (party != seenParty) { seenParty = party; if (partyKind == Party.NewArrival) play(Move.JumpForJoy, 2) else play(Move.Cheer) }
         if (!greeted && mood != Mood.Sleep) {

@@ -32,7 +32,7 @@ private fun tr(vararg kv: Pair<Float, Float>) = Track(kv.map { it.first }.toFloa
 private infix fun Number.at(v: Number) = this.toFloat() to v.toFloat()
 
 /** What a move draws around the mascot (signs, z's, notes and so on). */
-enum class MoveExtra { None, Sparkles, Confetti, Sign, Dots, Zzz, Worry, Notes }
+enum class MoveExtra { None, Sparkles, Confetti, Sign, Dots, Zzz, Worry, Notes, Bird, VSign, Raspberry, Tantrum, Wanker, Moon, Fart, Gob }
 
 /**
  * Character moves, in the same style as the wave: the arm, eyes and little parts (antennae, props) move,
@@ -50,6 +50,10 @@ enum class Move(
     val extra: MoveExtra,
     /** Flips round once (a spin), 0–1. */
     val spin: Track? = null,
+    /** Arm values are fractions of the arm's drawn pose (1 = as drawn) rather than degrees raised. */
+    val armPose: Boolean = false,
+    /** 0 for everyone, 1 rude, 2 very offensive (Savage modes only). */
+    val rude: Int = 0,
 ) {
     DoubleWave(
         3600,
@@ -148,11 +152,95 @@ enum class Move(
         MoveExtra.None,
         spin = tr(0 at 0, 0.08 at 0, 0.32 at 1, 1 at 1),
     ),
+    // ---- Savage modes only ----
+    Bird(
+        4200,
+        tr(0 at 0, 0.16 at 1.08, 0.22 at 0.96, 0.27 at 1, 0.40 at 1.08, 0.44 at 1, 0.52 at 1.08, 0.56 at 1, 0.76 at 1, 0.88 at 0, 1 at 0),
+        tr(0 at 1, 1 at 1),
+        Anim(rot = tr(0 at 0, 0.28 at 0, 0.34 at -4, 0.74 at -4, 0.82 at 0, 1 at 0), tx = null, ty = tr(0 at 0, 0.34 at -2, 0.74 at -2, 0.82 at 0, 1 at 0), scale = null, alpha = null),
+        tr(0 at 0, 0.40 at -5, 0.44 at 3, 0.52 at -5, 0.56 at 3, 0.62 at 0, 1 at 0),
+        MoveExtra.Bird, armPose = true, rude = 1,
+    ),
+    VSign(
+        4600,
+        tr(0 at 0, 0.15 at 1.08, 0.2 at 0.97, 0.25 at 1, 0.33 at 1, 0.36 at 1.15, 0.40 at 0.98, 0.46 at 1, 0.49 at 1.15, 0.53 at 0.98, 0.59 at 1, 0.62 at 1.15, 0.66 at 1, 0.80 at 1, 0.90 at 0, 1 at 0),
+        tr(0 at 1, 1 at 1),
+        Anim(rot = tr(0 at 0, 0.24 at 0, 0.28 at 3, 0.82 at 3, 0.9 at 0, 1 at 0), tx = null, ty = tr(0 at 0, 0.33 at 0, 0.36 at -3, 0.40 at 0, 0.49 at -3, 0.53 at 0, 0.62 at -3, 0.66 at 0, 1 at 0), scale = null, alpha = null),
+        tr(0 at 0, 0.36 at 0, 0.39 at -7, 0.43 at 4, 0.49 at 0, 0.52 at -7, 0.56 at 4, 0.62 at 0, 0.65 at -7, 0.69 at 3, 0.74 at 0, 1 at 0),
+        MoveExtra.VSign, armPose = true, rude = 1,
+    ),
+    Raspberry(
+        3800,
+        tr(0 at 0, 1 at 0),
+        tr(0 at 1, 1 at 1),
+        Anim(rot = null, tx = tr(0 at 0, 0.27 at 0, 0.30 at -2, 0.33 at 2, 0.36 at -2, 0.39 at 2, 0.42 at -2, 0.45 at 2, 0.48 at -2, 0.51 at 2, 0.54 at -2, 0.57 at 2, 0.60 at -2, 0.63 at 2, 0.66 at -2, 0.69 at 2, 0.72 at 0, 1 at 0), ty = null,
+            scale = tr(0 at 1, 0.12 at 1, 0.22 at 1.06, 0.27 at 0.98, 0.32 at 1, 1 at 1), alpha = null),
+        tr(0 at 0, 0.3 at -4, 0.4 at 4, 0.5 at -4, 0.6 at 4, 0.72 at 0, 1 at 0),
+        MoveExtra.Raspberry, armPose = true, rude = 1,
+    ),
+    Tantrum(
+        4400,
+        tr(0 at 0, 0.2 at 0, 0.26 at 0.9, 0.32 at 0.5, 0.38 at 0.9, 0.44 at 0.5, 0.5 at 0.9, 0.56 at 0.5, 0.62 at 0.9, 0.7 at 0, 1 at 0),
+        tr(0 at 1, 1 at 1),
+        Anim(rot = null, tx = null,
+            ty = tr(0 at 0, 0.2 at 0, 0.24 at -9, 0.28 at 1, 0.32 at 0, 0.36 at -9, 0.40 at 1, 0.44 at 0, 0.48 at -9, 0.52 at 1, 0.56 at 0, 0.60 at -9, 0.64 at 1, 0.68 at 0, 1 at 0),
+            scale = tr(0 at 1, 0.26 at 1, 0.28 at 0.96, 0.3 at 1, 0.38 at 1, 0.40 at 0.96, 0.42 at 1, 0.50 at 1, 0.52 at 0.96, 0.54 at 1, 0.62 at 1, 0.64 at 0.96, 0.66 at 1, 1 at 1), alpha = null),
+        tr(0 at 0, 0.2 at 0, 0.24 at -14, 0.28 at 14, 0.32 at -14, 0.36 at 14, 0.40 at -14, 0.44 at 14, 0.48 at -14, 0.52 at 14, 0.56 at -14, 0.60 at 14, 0.64 at -14, 0.70 at 0, 1 at 0),
+        MoveExtra.Tantrum, armPose = true, rude = 1,
+    ),
+    Wanker(
+        4000,
+        tr(0 at 0, 0.14 at 0, 0.24 at 0.55, 0.78 at 0.55, 0.9 at 0, 1 at 0),
+        tr(0 at 1, 1 at 1),
+        Anim(rot = tr(0 at 0, 0.22 at 0, 0.28 at -3, 0.78 at -3, 0.86 at 0, 1 at 0), tx = null, ty = null, scale = null, alpha = null),
+        null,
+        MoveExtra.Wanker, armPose = true, rude = 2,
+    ),
+    Moon(
+        4600,
+        tr(0 at 0, 0.3 at 0, 0.36 at 0.5, 0.42 at 0.3, 0.48 at 0.5, 0.54 at 0.3, 0.6 at 0.5, 0.76 at 0.5, 0.86 at 0, 1 at 0),
+        tr(0 at 1, 1 at 1),
+        Anim(rot = null, tx = null, ty = tr(0 at 0, 0.28 at 0, 0.32 at -3, 0.36 at 0, 0.40 at -3, 0.44 at 0, 0.48 at -3, 0.52 at 0, 0.56 at -3, 0.60 at 0, 0.64 at -3, 0.68 at 0, 0.72 at -3, 0.76 at 0, 1 at 0), scale = null, alpha = null),
+        tr(0 at 0, 0.3 at -6, 0.36 at 6, 0.42 at -6, 0.48 at 6, 0.54 at -6, 0.60 at 6, 0.66 at -6, 0.72 at 6, 0.8 at 0, 1 at 0),
+        MoveExtra.Moon, spin = tr(0 at 0, 0.14 at 0, 0.24 at 0.5, 0.80 at 0.5, 0.90 at 1, 1 at 1), armPose = true, rude = 2,
+    ),
+    Fart(
+        4400,
+        tr(0 at 0, 1 at 0),
+        tr(0 at 1, 0.305 at 1, 0.31 at 0, 0.74 at 0, 0.745 at 1, 1 at 1),
+        Anim(rot = null, tx = null, ty = tr(0 at 0, 0.28 at 0, 0.31 at -10, 0.36 at -2, 0.40 at 0, 1 at 0),
+            scale = tr(0 at 1, 0.16 at 1, 0.24 at 0.97, 0.28 at 0.95, 0.31 at 1.04, 0.36 at 1, 1 at 1), alpha = null),
+        tr(0 at 0, 0.31 at 0, 0.34 at 10, 0.4 at -6, 0.46 at 0, 1 at 0),
+        MoveExtra.Fart, armPose = true, rude = 2,
+    ),
+    Gob(
+        4800,
+        tr(0 at 0, 1 at 0),
+        tr(0 at 1, 0.395 at 1, 0.40 at 0, 0.86 at 0, 0.865 at 1, 1 at 1),
+        Anim(rot = tr(0 at 0, 0.10 at 0, 0.26 at -7, 0.30 at -8, 0.33 at 6, 0.38 at 0, 1 at 0), tx = null,
+            ty = tr(0 at 0, 0.10 at 0, 0.26 at -4, 0.30 at -5, 0.33 at 0, 1 at 0), scale = tr(0 at 1, 0.30 at 1, 0.33 at 1.05, 0.38 at 1, 1 at 1), alpha = null),
+        tr(0 at 0, 0.40 at 0, 0.46 at -5, 0.52 at 5, 0.58 at -5, 0.64 at 5, 0.70 at -5, 0.76 at 5, 0.86 at 0, 1 at 0),
+        MoveExtra.Gob, armPose = true, rude = 2,
+    );
+
+    companion object {
+        /** Straight-line keyframes for the drawn extras. */
+        fun track(p: Float, vararg k: Pair<Float, Float>): Float {
+            if (p <= k[0].first) return k[0].second
+            for (i in 0 until k.size - 1) {
+                val (t0, v0) = k[i]
+                val (t1, v1) = k[i + 1]
+                if (p <= t1) return if (t1 <= t0) v1 else v0 + (v1 - v0) * (p - t0) / (t1 - t0)
+            }
+            return k.last().second
+        }
+    }
 }
+
 
 private enum class Role { Arm, Eyes, Happy, Wobble, Still }
 
-private class Parts(val roles: List<Role>, val armRest: Float, val armSign: Float)
+private class Parts(val roles: List<Role>, val armRest: Float, val armSign: Float, val face: Face?, val hasArm: Boolean)
 
 /** Works out which drawn part is the arm, the eyes and so on, from the part's name and how it moves in the hello. */
 @Composable
@@ -173,7 +261,8 @@ private fun partsOf(rig: Rig): Parts {
         }
         val rest = rig.layers.getOrNull(armIdx)?.anim?.rot?.v?.firstOrNull() ?: 0f
         // A left arm rests around -95° and raises by turning clockwise; a right arm is the mirror image.
-        Parts(roles, rest, if (rest <= 0f) 1f else -1f)
+        val face = names.firstNotNullOfOrNull { n -> MascotFaces.all.keys.filter { n.startsWith(it + "_") }.maxByOrNull { it.length } }?.let { MascotFaces.all[it] }
+        Parts(roles, rest, if (rest <= 0f) 1f else -1f, face, names.any { it.endsWith("_arm") } && face?.hand != null)
     }
 }
 
@@ -191,8 +280,15 @@ private fun Modifier.pose(a: Anim?, px: Float, py: Float, p: Float, unit: Float)
  * A mascot doing [move] at point [p] (0–1). [label] is the text on a held-up sign.
  */
 @Composable
-fun MovingMascot(rig: Rig, move: Move, p: Float, size: Dp, label: String = "", modifier: Modifier = Modifier) {
+fun MovingMascot(rig: Rig, move0: Move, p: Float, size: Dp, label: String = "", modifier: Modifier = Modifier) {
     val parts = partsOf(rig)
+    // Hand gestures need a hand: mascots without one pull a face instead.
+    val move = if (parts.hasArm) move0 else when (move0) {
+        Move.Bird -> Move.Tantrum
+        Move.VSign -> Move.Raspberry
+        Move.Wanker -> Move.Gob
+        else -> move0
+    }
     val d = androidx.compose.ui.platform.LocalDensity.current.density
     val unit = size.value / 220f * d
     val eyes = move.eyes?.at(p) ?: 1f
@@ -211,14 +307,23 @@ fun MovingMascot(rig: Rig, move: Move, p: Float, size: Dp, label: String = "", m
                 } else {
                     var j = i
                     while (j < layers.size && layers[j].root) j++
+                    val last = (i until j).last
                     Box(Modifier.matchParentSize().pose(move.root, rig.px, rig.py, p, unit)) {
                         for (k in i until j) Part(layers[k], parts.roles[k], move, parts, p, eyes, unit)
+                        // The rude moves' faces go over the last of the body's parts.
+                        val f = parts.face
+                        if (move.rude > 0 && f != null && last == layers.indexOfLast { it.root }) {
+                            Canvas(Modifier.matchParentSize()) { rudeFace(move, p, f) }
+                        }
                     }
                     i = j
                 }
             }
         }
-        Extras(move, p, label, parts.armSign)
+        if (move.rude > 0) {
+            val measurer = rememberTextMeasurer()
+            Canvas(Modifier.matchParentSize()) { rudeExtras(move, p, parts.face, -parts.armSign, measurer) }
+        } else Extras(move, p, label, parts.armSign)
     }
 }
 
@@ -228,7 +333,8 @@ private fun androidx.compose.foundation.layout.BoxScope.Part(l: RigLayer, role: 
     val styled = when (role) {
         Role.Arm -> m.graphicsLayer {
             transformOrigin = TransformOrigin((l.px + 10f) / 220f, (l.py + 10f) / 220f)
-            rotationZ = parts.armRest + (move.arm?.at(p) ?: 0f) * parts.armSign
+            val raise = move.arm?.at(p) ?: 0f
+            rotationZ = if (move.armPose) parts.armRest * (1f - raise) else parts.armRest + raise * parts.armSign
         }
         Role.Eyes -> m.graphicsLayer { alpha = eyes }
         Role.Happy -> m.graphicsLayer { alpha = 1f - eyes }
@@ -239,7 +345,13 @@ private fun androidx.compose.foundation.layout.BoxScope.Part(l: RigLayer, role: 
         // Parts that are hidden at rest (speed lines, sparkles) stay hidden.
         Role.Still -> l.anim?.alpha?.let { a -> m.graphicsLayer { alpha = a.at(0f).coerceIn(0f, 1f) } } ?: m
     }
-    Image(painterResource(l.res), null, styled)
+    val f = parts.face
+    if (role == Role.Arm && move.rude > 0 && f != null && parts.hasArm) {
+        Box(styled) {
+            Image(painterResource(l.res), null, Modifier.matchParentSize())
+            Canvas(Modifier.matchParentSize()) { rudeHand(move, p, f) }
+        }
+    } else Image(painterResource(l.res), null, styled)
 }
 
 /** The bits drawn around a move: sparkles, confetti, a sign, z's, a worried drop, music notes. */
@@ -344,7 +456,8 @@ private fun androidx.compose.foundation.layout.BoxScope.Extras(move: Move, p: Fl
 fun ActingRig(rig: Rig, size: Dp, first: Move? = Move.DoubleWave, idle: Boolean = true, tap: Int = 0, seed: Int = 1, show: Int = 0, modifier: Modifier = Modifier) {
     val p = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
     var move by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Move?>(null) }
-    suspend fun play(m: Move) {
+    suspend fun play(m0: Move) {
+        val m = MovePicker.swap(m0)
         move = m
         p.snapTo(0f)
         p.animateTo(1f, androidx.compose.animation.core.tween(m.ms, easing = androidx.compose.animation.core.LinearEasing))
@@ -352,7 +465,7 @@ fun ActingRig(rig: Rig, size: Dp, first: Move? = Move.DoubleWave, idle: Boolean 
         p.snapTo(0f)
     }
     androidx.compose.runtime.LaunchedEffect(tap, show) {
-        if (show > 0) play(Move.entries[(show - 1) % Move.entries.size])
+        if (show > 0) play(MovePicker.showList().let { it[(show - 1) % it.size] })
         else if (tap > 0) play(Move.SpinBow)
         else first?.let { kotlinx.coroutines.delay(300); play(it) }
         if (!idle) return@LaunchedEffect
@@ -372,6 +485,27 @@ fun ActingRig(rig: Rig, size: Dp, first: Move? = Move.DoubleWave, idle: Boolean 
 
 /** Picks what a happy, idle mascot does next: a good mix, never the same thing twice in a row. */
 object MovePicker {
+    /** Savage and Savage Cockney: the mascots get rude. */
+    val savage: Boolean
+        get() = com.wellsey.rudder.ui.theme.Looks.skin.value == com.wellsey.rudder.ui.theme.Skin.Ruder &&
+            com.wellsey.rudder.ui.theme.Looks.rude.value.let { it == com.wellsey.rudder.ui.theme.Rudeness.Savage || it == com.wellsey.rudder.ui.theme.Rudeness.Cockney }
+
+    // Moves that mean something (asleep, worried, holding up a sign, someone's watching) stay as they are.
+    private val keep = setOf(Move.Asleep, Move.Worried, Move.HoldSign, Move.TapTap, Move.Dance)
+    private var lastRude: Move? = null
+
+    /** In the Savage modes, swaps a friendly move for a rude one: about one in four very offensive. */
+    fun swap(m: Move, rnd: kotlin.random.Random = kotlin.random.Random.Default): Move {
+        if (!savage || m.rude > 0 || m in keep) return m
+        val level = if (rnd.nextInt(4) == 0) 2 else 1
+        val pool = Move.entries.filter { it.rude == level && it != lastRude }
+        return pool[rnd.nextInt(pool.size)].also { lastRude = it }
+    }
+
+    /** What a long-press cycles through: every move, rude ones first in the Savage modes, none of them otherwise. */
+    fun showList(): List<Move> = if (savage) Move.entries.filter { it.rude > 0 } + Move.entries.filter { it.rude == 0 }
+        else Move.entries.filter { it.rude == 0 }
+
     private val day = listOf(
         Move.LookAround to 18, Move.Wink to 16, Move.Dance to 12, Move.Cheer to 10, Move.SpinBow to 10,
         Move.JumpForJoy to 8, Move.DoubleWave to 8, Move.Yawn to 5, Move.TapTap to 5,
