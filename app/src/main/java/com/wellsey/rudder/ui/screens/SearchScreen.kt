@@ -215,7 +215,7 @@ fun SearchScreen(vm: RudderViewModel, nav: Nav) {
                     val hits = seerrHits
                     when {
                         hits == null -> Text("Looking…", color = Palette.Dim, fontSize = 14.sp)
-                        hits.isEmpty() -> Text("Nothing found.", color = Palette.Dim, fontSize = 14.sp)
+                        hits.isEmpty() -> Text(com.wellsey.rudder.ui.theme.Say.noResults() ?: "Nothing found.", color = Palette.Dim, fontSize = 14.sp)
                         else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(hits, key = { "s" + it.key }) { m ->
                                 Column(Modifier.press { nav.open(Route.SeerrItem(seerr.id, m)) }.width(104.dp)) {

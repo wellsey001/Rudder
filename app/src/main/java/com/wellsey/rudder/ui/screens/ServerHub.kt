@@ -46,7 +46,7 @@ fun ServerHub(vm: RudderViewModel, nav: Nav) {
                     when {
                         groups.isEmpty() -> null
                         down.isEmpty() -> "Everything's running"
-                        down.size == 1 -> "${down[0].name} can't be reached"
+                        down.size == 1 -> com.wellsey.rudder.ui.theme.Say.offline(down[0].name) ?: "${down[0].name} can't be reached"
                         else -> "${down.size} services can't be reached"
                     }
                 )

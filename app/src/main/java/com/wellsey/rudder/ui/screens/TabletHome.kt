@@ -156,7 +156,7 @@ fun TabletHome(vm: RudderViewModel, nav: Nav) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.mascot_rudder), "Cap'n Rudd", Modifier.size(52.dp))
                 Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                    Text(greeting(), color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(com.wellsey.rudder.ui.theme.Say.greeting() ?: greeting(), color = Palette.Text, fontSize = if (com.wellsey.rudder.ui.theme.Say.talking) 22.sp else 30.sp, fontWeight = FontWeight.ExtraBold)
                     val down = shown.count { status[it.id]?.online == false }
                     Text(
                         LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK)) + " · " +
@@ -266,7 +266,7 @@ internal fun attention(vm: RudderViewModel, nav: Nav, shown: List<ServiceConfig>
     shown.forEach { s ->
         val go = { nav.tab(destination(s.type)) }
         if (status[s.id]?.online == false) {
-            out += Attn(s, Need.Alarm, "${s.name} isn't answering. ${status[s.id]?.error ?: ""}".trim(), "Open", go)
+            out += Attn(s, Need.Alarm, ("${s.name} isn't answering. ${status[s.id]?.error ?: ""}".trim() + (com.wellsey.rudder.ui.theme.Say.offline(s.name)?.let { "\n$it" } ?: "")), "Open", go)
             return@forEach
         }
         when (s.type) {
@@ -287,7 +287,7 @@ internal fun attention(vm: RudderViewModel, nav: Nav, shown: List<ServiceConfig>
                 if (!u.started) out += Attn(s, Need.Alarm, "The array is stopped", "Open", go)
                 if (sick.isNotEmpty()) out += Attn(s, Need.Alarm, "${sick.joinToString { it.name }} ${if (sick.size == 1) "needs" else "need"} a look", "Open", go)
                 val hot = u.disks.mapNotNull { d -> d.temp?.takeIf { it >= 50 }?.let { d.name to it } }
-                if (hot.isNotEmpty()) out += Attn(s, Need.Alarm, "Running hot: " + hot.joinToString { "${it.first} ${it.second}°C" }, "Open", go)
+                if (hot.isNotEmpty()) out += Attn(s, Need.Alarm, "Running hot: " + hot.joinToString { "${it.first} ${it.second}°C" } + (com.wellsey.rudder.ui.theme.Say.hot(hot.maxOf { it.second })?.let { "\n$it" } ?: ""), "Open", go)
             }
             ServiceType.SONARR, ServiceType.RADARR -> {
                 val stuck = queue.filter { it.serviceId == s.id && it.problem != null }
@@ -599,7 +599,7 @@ private fun TileBody(vm: RudderViewModel, nav: Nav, s: ServiceConfig, size: Tile
         }
         ServiceType.QBITTORRENT, ServiceType.TRANSMISSION, ServiceType.DELUGE -> {
             val mine = torrents.filter { it.serviceId == s.id && it.progress < 1f }.sortedByDescending { it.dlSpeed }
-            if (mine.isEmpty()) Text("Nothing downloading.", color = Palette.Faint, fontSize = tsp(13))
+            if (mine.isEmpty()) Text(com.wellsey.rudder.ui.theme.Say.nothingDownloading() ?: "Nothing downloading.", color = Palette.Faint, fontSize = tsp(13))
             mine.take(if (size.rows >= 2) 6 else 2).forEach { t -> ProgressLine(t.name, t.progress, Fmt.speed(t.dlSpeed)) }
             if (s.type == ServiceType.QBITTORRENT) transfer?.let { tr ->
                 Text("Down ${Fmt.speed(tr.dlSpeed)} · Up ${Fmt.speed(tr.upSpeed)}", color = Palette.Dim, fontSize = tsp(12), modifier = Modifier.padding(top = 4.dp))
@@ -839,6 +839,7 @@ private fun Gauge(label: String, value: Float, sub: String, modifier: Modifier) 
 /** What a mascot's sign says when it's waiting for you. */
 internal fun signText(s: ServiceConfig, mine: List<Attn>): String {
     val a = mine.firstOrNull { it.level == Need.Ask } ?: return ""
+    com.wellsey.rudder.ui.theme.Say.sign()?.let { return it }
     val n = Regex("""^\d+""").find(a.text)?.value
     return when (s.type) {
         ServiceType.SEERR -> if (n != null) "$n new\nrequests" else "New\nrequest"

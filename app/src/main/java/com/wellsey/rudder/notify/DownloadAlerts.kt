@@ -94,7 +94,8 @@ object DownloadAlerts {
             .setAutoCancel(true)
             .setContentIntent(open)
         if (titles.size == 1) {
-            b.setContentTitle(heading).setContentText(titles[0])
+            com.wellsey.rudder.ui.theme.Looks.init(ctx); 
+            b.setContentTitle(com.wellsey.rudder.ui.theme.Say.ready(titles[0]) ?: heading).setContentText(titles[0])
         } else {
             val style = NotificationCompat.InboxStyle()
             titles.take(6).forEach { style.addLine(it) }

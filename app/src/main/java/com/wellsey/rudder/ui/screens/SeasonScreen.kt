@@ -148,7 +148,7 @@ fun SeasonScreen(vm: RudderViewModel, key: String, season: Int, nav: Nav) {
     confirmDelete?.let { ep ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
-            title = { Text("Delete this file?") },
+            title = { Text(com.wellsey.rudder.ui.theme.Say.delete() ?: "Delete this file?") },
             text = { Text("Episode ${ep.number}, ${ep.title}. ${ep.quality} · ${Fmt.bytes(ep.size)}. Sonarr will download it again if auto-download is on for this episode.") },
             confirmButton = {
                 TextButton(onClick = {

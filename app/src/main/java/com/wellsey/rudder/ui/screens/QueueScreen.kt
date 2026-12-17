@@ -112,7 +112,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
             Row(Modifier.padding(bottom = 12.dp)) {
                 SmallAction(Icons.Rounded.HealthAndSafety, "Check my import setup") { nav?.open(Route.ImportCheck) }
             }
-            if (queue.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.QBITTORRENT, "Nothing downloading", "When Sonarr, Radarr or Lidarr start downloading something, you'll see its progress here.")
+            if (queue.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.QBITTORRENT, com.wellsey.rudder.ui.theme.Say.nothingDownloading() ?: "Nothing downloading", "When Sonarr, Radarr or Lidarr start downloading something, you'll see its progress here.")
         }
         items(queue, key = { it.serviceId + it.id }) { q ->
             Swipeable(

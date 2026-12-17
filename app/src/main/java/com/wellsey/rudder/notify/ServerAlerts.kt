@@ -147,7 +147,7 @@ object ServerAlerts {
                 down.forEach { now += "kuma:${s.id}:${it.name}" }
                 val fresh = down.filter { "kuma:${s.id}:${it.name}" !in before }
                 if (fresh.isNotEmpty()) post(
-                    ctx, ServiceType.UPTIME_KUMA, if (fresh.size == 1) "${fresh[0].name} is down" else "${fresh.size} things are down",
+                    ctx, ServiceType.UPTIME_KUMA, if (fresh.size == 1) run { com.wellsey.rudder.ui.theme.Looks.init(ctx); com.wellsey.rudder.ui.theme.Say.offline(fresh[0].name) ?: "${fresh[0].name} is down" } else "${fresh.size} things are down",
                     fresh.map { "${it.name} isn't answering" }, "Server", "kuma:${s.id}"
                 )
             }
@@ -175,7 +175,7 @@ object ServerAlerts {
                 val keys = playing.map { "watch:${s.id}:${it.user}:${it.title}:${it.detail}" }
                 now += keys
                 playing.filterIndexed { i, _ -> keys[i] !in before }.forEach { w ->
-                    post(ctx, ServiceType.PLEX, "${w.user} is watching ${w.title}", listOf(listOf(w.detail, "on ${w.player}").filter { it.isNotBlank() && it != "on " }.joinToString(" · ")), "Watch", "watch:${s.id}:${w.user}")
+                    post(ctx, ServiceType.PLEX, run { com.wellsey.rudder.ui.theme.Looks.init(ctx); com.wellsey.rudder.ui.theme.Say.watching(w.user, w.title) ?: "${w.user} is watching ${w.title}" }, listOf(listOf(w.detail, "on ${w.player}").filter { it.isNotBlank() && it != "on " }.joinToString(" · ")), "Watch", "watch:${s.id}:${w.user}")
                 }
             }
             services.filter { it.type == ServiceType.JELLYFIN || it.type == ServiceType.EMBY }.forEach { s ->
@@ -185,7 +185,7 @@ object ServerAlerts {
                 val fresh = playing.filterIndexed { i, _ -> keys[i] !in before }
                 fresh.forEach { w ->
                     val item = w.playing!!
-                    post(ctx, s.type, "${w.user} is watching ${item.series ?: item.name}", listOf(listOfNotNull(if (item.series != null) item.label else null, "on ${w.device}").joinToString(" · ")), "Watch", "watch:${s.id}:${w.id}")
+                    post(ctx, s.type, run { com.wellsey.rudder.ui.theme.Looks.init(ctx); com.wellsey.rudder.ui.theme.Say.watching(w.user, item.series ?: item.name) ?: "${w.user} is watching ${item.series ?: item.name}" }, listOf(listOfNotNull(if (item.series != null) item.label else null, "on ${w.device}").joinToString(" · ")), "Watch", "watch:${s.id}:${w.id}")
                 }
             }
         }

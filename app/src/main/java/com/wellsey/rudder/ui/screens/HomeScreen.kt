@@ -122,6 +122,9 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                     }
                 }
 
+                com.wellsey.rudder.ui.theme.Say.greeting()?.let { g ->
+                    item { Text(g, color = Palette.Dim, fontSize = 15.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) }
+                }
                 if (services.isEmpty()) {
                     item { Welcome(nav) }
                     return@LazyColumn
@@ -138,7 +141,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                             Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.Accent))
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                "${pending.size} ${if (pending.size == 1) "request" else "requests"} waiting for you",
+                                com.wellsey.rudder.ui.theme.Say.requests(pending.size) ?: "${pending.size} ${if (pending.size == 1) "request" else "requests"} waiting for you",
                                 color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f)
                             )
                             Text("Review", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -157,7 +160,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                             Mascot(ServiceType.SONARR, 34.dp)
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                "$stuck ${if (stuck == 1) "download needs" else "downloads need"} a hand",
+                                com.wellsey.rudder.ui.theme.Say.stuck(stuck) ?: "$stuck ${if (stuck == 1) "download needs" else "downloads need"} a hand",
                                 color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f)
                             )
                             Text("Fix", color = Palette.Amber, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -213,7 +216,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                         val active = torrents.count { it.group == "Downloading" }
                         Text(
                             if (t != null && active > 0) "Nothing from Sonarr or Radarr. qBittorrent has $active going at ${Fmt.speed(t.dlSpeed)}."
-                            else "Nothing downloading right now.",
+                            else com.wellsey.rudder.ui.theme.Say.nothingDownloading() ?: "Nothing downloading right now.",
                             color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp)
                         )
                     }

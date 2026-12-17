@@ -124,7 +124,7 @@ private class Lines(
         }
     }
 
-    fun downloads() = if (downloading == 0) "Nothing downloading" else "$downloading downloading" + (speed?.let { " · ${Fmt.speed(it)}" } ?: "")
+    fun downloads() = if (downloading == 0) (com.wellsey.rudder.ui.theme.Say.nothingDownloading() ?: "Nothing downloading") else "$downloading downloading" + (speed?.let { " · ${Fmt.speed(it)}" } ?: "")
     fun watchingLine() = when (watching) {
         null -> "Who's watching"
         0 -> "Nobody watching right now"

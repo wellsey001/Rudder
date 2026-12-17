@@ -249,7 +249,7 @@ internal fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
     val summaries by vm.summaries.collectAsState()
 
     val st = status[s.id] ?: return Card("…", "", "Checking…")
-    if (!st.online) return Card("—", "", st.error ?: "Can't reach it", bad = true)
+    if (!st.online) return Card("—", "", com.wellsey.rudder.ui.theme.Say.offline(s.name) ?: st.error ?: "Can't reach it", bad = true)
     fun next(kind: Kind): String? = calendar.firstOrNull { it.kind == kind && it.serviceId == s.id && it.date.isAfter(Instant.now()) }?.let {
         val d = Fmt.day(Fmt.localDate(it.date))
         if (kind == Kind.TV) "Next: ${it.title} · $d ${Fmt.time(it.date)}" else "Next: ${it.title} · $d"
@@ -300,7 +300,7 @@ internal fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
         ServiceType.SABNZBD, ServiceType.NZBGET -> {
             val u = usenet.firstOrNull { it.serviceId == s.id }
             if (u == null) Card("…", "", "Loading…")
-            else Card(Fmt.speed(u.speed), "down", if (u.paused) "Paused · ${u.queue.size} waiting" else if (u.queue.isEmpty()) "Nothing in the queue" else "${u.queue.size} in the queue", warn = u.paused)
+            else Card(Fmt.speed(u.speed), "down", if (u.paused) "Paused · ${u.queue.size} waiting" else if (u.queue.isEmpty()) (com.wellsey.rudder.ui.theme.Say.nothingDownloading() ?: "Nothing in the queue") else "${u.queue.size} in the queue", warn = u.paused)
         }
         ServiceType.LIDARR -> {
             val mine = artists.filter { it.serviceId == s.id }
@@ -320,7 +320,7 @@ internal fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
                 val sick = u.disks.count { !it.healthy }
                 Card(
                     "$pct%", "full",
-                    if (sick > 0) "$sick ${if (sick == 1) "disk needs" else "disks need"} a look" else "$running of ${u.containers.size} containers running" + if (!u.started) " · array stopped" else "",
+                    if (sick > 0) "$sick ${if (sick == 1) "disk needs" else "disks need"} a look" else if (pct >= 85 && com.wellsey.rudder.ui.theme.Say.disk(pct) != null) S.disk(pct)!! else "$running of ${u.containers.size} containers running" + if (!u.started) " · array stopped" else "",
                     warn = sick > 0 || !u.started
                 )
             }

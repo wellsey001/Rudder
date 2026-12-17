@@ -341,6 +341,8 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
             }
         }
 
+        if (stab == STab.Themes) item { ThemesSettings() }
+
         if (stab == STab.Look) item { SectionHeader("Security") }
         if (stab == STab.Look) item { LockCard() }
         if (stab == STab.Look) item { SectionHeader("Tablet and screen") }
@@ -1096,6 +1098,7 @@ enum class STab(val label: String, val blurb: String) {
     Alerts("Alerts", "What Rudder tells you about"),
     Automation("Automation", "What Rudder sorts out for you in the background"),
     Look("Look & lock", "Colours, and locking the app"),
+    Themes("Themes", "Change the whole look. Sensible or silly"),
     About("About", "Backups, updates and problem reports"),
 }
 

@@ -95,8 +95,9 @@ object Palette {
 @Composable
 fun Modifier.glass(shape: Shape = RoundedCornerShape(22.dp), fill: Color = LocalRudder.current.card): Modifier {
     val t = LocalRudder.current
-    return this.clip(shape).background(fill)
-        .border(1.dp, Brush.verticalGradient(listOf(t.edgeTop, t.edgeBottom)), shape)
+    val sh = if (t.square) androidx.compose.ui.graphics.RectangleShape else shape
+    return this.clip(sh).background(fill)
+        .border(t.borderW, Brush.verticalGradient(listOf(t.edgeTop, t.edgeBottom)), sh)
 }
 
 fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
@@ -114,9 +115,36 @@ fun GlassBackground(modifier: Modifier = Modifier, content: @Composable BoxScope
             val h = size.height
             fun glow(c: Color, x: Float, y: Float, r: Float) =
                 drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), center = Offset(x, y), radius = r), r, Offset(x, y))
-            glow(theme.glows[0], w * (0.1f + 0.3f * p), h * 0.1f, w * 0.9f)
-            glow(theme.glows[1], w * (0.95f - 0.25f * p), h * 0.5f, w * 0.9f)
-            glow(theme.glows[2], w * (0.3f + 0.2f * p), h * 0.95f, w * 0.85f)
+            if (theme.backdrop != com.wellsey.rudder.ui.theme.Backdrop.None) {
+                glow(theme.glows[0], w * (0.1f + 0.3f * p), h * 0.1f, w * 0.9f)
+                glow(theme.glows[1], w * (0.95f - 0.25f * p), h * 0.5f, w * 0.9f)
+                glow(theme.glows[2], w * (0.3f + 0.2f * p), h * 0.95f, w * 0.85f)
+            }
+            when (theme.backdrop) {
+                com.wellsey.rudder.ui.theme.Backdrop.Grid -> {
+                    // A neon floor running off to the horizon, sliding slowly towards you.
+                    val top = h * 0.62f
+                    val line = theme.accent.copy(alpha = 0.35f)
+                    for (i in 0..14) {
+                        val f = ((i + p * 2f) % 15f) / 15f
+                        val y = top + (h - top) * f * f
+                        drawLine(line, Offset(0f, y), Offset(w, y), 2f)
+                    }
+                    for (i in -8..8) drawLine(line, Offset(w / 2, top), Offset(w / 2 + i * w / 4f, h), 2f)
+                    drawLine(Color(0xFF00E5FF).copy(alpha = 0.6f), Offset(0f, top), Offset(w, top), 3f)
+                }
+                com.wellsey.rudder.ui.theme.Backdrop.Scanlines -> {
+                    val line = theme.text.copy(alpha = 0.05f)
+                    var y = 0f
+                    while (y < h) { drawLine(line, Offset(0f, y), Offset(w, y), 2f); y += 6f }
+                }
+                com.wellsey.rudder.ui.theme.Backdrop.Grain -> {
+                    val rnd = java.util.Random(7)
+                    val dot = theme.text.copy(alpha = 0.06f)
+                    repeat(600) { drawCircle(dot, 1.6f, Offset(rnd.nextFloat() * w, rnd.nextFloat() * h)) }
+                }
+                else -> Unit
+            }
         },
         content = content
     )
@@ -147,6 +175,9 @@ fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Mo
             IconButton(onClick = search) { Icon(androidx.compose.material.icons.Icons.Rounded.Search, "Search everything", tint = Palette.Text) }
         }
         if (subtitle != null) Text(subtitle, color = Palette.Dim, fontSize = 15.sp)
+        com.wellsey.rudder.ui.theme.Say.title(title)?.let {
+            Text(it, color = Palette.Faint, fontSize = 14.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, modifier = Modifier.padding(top = 2.dp))
+        }
         // On a tab: the pages inside it, when it last updated, and any of its services that can't be reached.
         SectionSwitchRow()
         LocalTabInfo.current?.let { TabInfoLines(it) }

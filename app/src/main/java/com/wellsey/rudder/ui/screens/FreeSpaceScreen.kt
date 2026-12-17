@@ -177,7 +177,7 @@ fun FreeSpaceScreen(vm: RudderViewModel, nav: Nav) {
     asking?.let { item ->
         AlertDialog(
             onDismissRequest = { asking = null },
-            title = { Text("Delete ${item.media.title}?") },
+            title = { Text("Delete ${item.media.title}?" + (com.wellsey.rudder.ui.theme.Say.delete()?.let { "\n$it" } ?: "")) },
             text = {
                 Text(
                     "Removes it from ${ServiceStore.get(item.media.serviceId)?.name ?: "Sonarr/Radarr"} and deletes its files (${Fmt.bytes(item.media.sizeOnDisk)}) from your server. You'll have a few seconds to undo.",

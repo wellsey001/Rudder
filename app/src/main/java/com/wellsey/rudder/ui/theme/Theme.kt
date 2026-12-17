@@ -47,6 +47,12 @@ data class RudderColors(
     val edgeBottom: Color,
     val bar: Color,
     val popup: Color,
+    /** The skin this came from, and the extras that make the silly ones look the part. */
+    val skin: Skin = Skin.Standard,
+    val font: androidx.compose.ui.text.font.FontFamily? = null,
+    val square: Boolean = false,
+    val borderW: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(1f),
+    val backdrop: Backdrop = Backdrop.Glow,
 )
 
 fun darkColors(accent: Accent) = RudderColors(
@@ -91,6 +97,10 @@ object Looks {
     val mode: StateFlow<Mode> = _mode
     private val _accent = MutableStateFlow(Accent.Coral)
     val accent: StateFlow<Accent> = _accent
+    private val _skin = MutableStateFlow(Skin.Standard)
+    val skin: StateFlow<Skin> = _skin
+    private val _rude = MutableStateFlow(Rudeness.Cheeky)
+    val rude: StateFlow<Rudeness> = _rude
 
     fun init(ctx: Context) {
         if (prefs != null) return
@@ -98,6 +108,8 @@ object Looks {
         prefs = p
         _mode.value = Mode.entries.firstOrNull { it.name == p.getString("mode", null) } ?: Mode.System
         _accent.value = Accent.entries.firstOrNull { it.name == p.getString("accent", null) } ?: Accent.Coral
+        _skin.value = Skin.entries.firstOrNull { it.name == p.getString("skin", null) } ?: Skin.Standard
+        _rude.value = Rudeness.entries.firstOrNull { it.name == p.getString("rude", null) } ?: Rudeness.Cheeky
     }
 
     /** Reads the saved look again, e.g. after restoring a backup. */
@@ -111,6 +123,16 @@ object Looks {
         prefs?.edit()?.putString("mode", m.name)?.apply()
     }
 
+    fun setSkin(k: Skin) {
+        _skin.value = k
+        prefs?.edit()?.putString("skin", k.name)?.apply()
+    }
+
+    fun setRude(r: Rudeness) {
+        _rude.value = r
+        prefs?.edit()?.putString("rude", r.name)?.apply()
+    }
+
     fun setAccent(a: Accent) {
         _accent.value = a
         prefs?.edit()?.putString("accent", a.name)?.apply()
@@ -121,13 +143,14 @@ object Looks {
 fun RudderTheme(content: @Composable () -> Unit) {
     val mode by Looks.mode.collectAsState()
     val accent by Looks.accent.collectAsState()
+    val skin by Looks.skin.collectAsState()
     val dark = when (mode) {
         Mode.System -> isSystemInDarkTheme()
         Mode.Dark -> true
         Mode.Light -> false
     }
-    val colors = if (dark) darkColors(accent) else lightColors(accent)
-    val base = if (dark) darkColorScheme() else lightColorScheme()
+    val colors = skinColors(skin, dark, accent)
+    val base = if (!colors.isLight) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(
         primary = colors.accent,
         onPrimary = colors.onAccent,
@@ -152,6 +175,6 @@ fun RudderTheme(content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider(LocalRudder provides colors) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = typographyFor(colors.font), content = content)
     }
 }

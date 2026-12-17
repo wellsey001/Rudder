@@ -171,6 +171,7 @@ internal fun TabInfoLines(info: TabInfo) {
             Icon(Icons.Rounded.CloudOff, null, tint = Palette.Red, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text("Can't reach ${o.name}", color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                com.wellsey.rudder.ui.theme.Say.offline(o.name)?.let { Text(it, color = Palette.Dim, fontSize = 13.sp) }
                 if (o.error.isNotBlank()) Text(o.error, color = Palette.Dim, fontSize = 12.sp, maxLines = 2)
             }
             Text("Try again", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.press(onClick = info.retry).padding(6.dp))
