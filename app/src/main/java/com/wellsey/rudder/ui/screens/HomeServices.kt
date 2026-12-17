@@ -320,7 +320,7 @@ internal fun cardFor(vm: RudderViewModel, s: ServiceConfig): Card {
                 val sick = u.disks.count { !it.healthy }
                 Card(
                     "$pct%", "full",
-                    if (sick > 0) "$sick ${if (sick == 1) "disk needs" else "disks need"} a look" else if (pct >= 85 && com.wellsey.rudder.ui.theme.Say.disk(pct) != null) S.disk(pct)!! else "$running of ${u.containers.size} containers running" + if (!u.started) " · array stopped" else "",
+                    if (sick > 0) "$sick ${if (sick == 1) "disk needs" else "disks need"} a look" else if (pct >= 85 && com.wellsey.rudder.ui.theme.Say.disk(pct) != null) com.wellsey.rudder.ui.theme.Say.disk(pct)!! else "$running of ${u.containers.size} containers running" + if (!u.started) " · array stopped" else "",
                     warn = sick > 0 || !u.started
                 )
             }
