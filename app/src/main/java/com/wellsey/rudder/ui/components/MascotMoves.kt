@@ -443,7 +443,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Extras(move: Move, p: Fl
                 drawLine(col.copy(alpha = a), Offset(x + w * 0.025f, y), Offset(x + w * 0.025f, y - h * 0.08f), strokeWidth = w * 0.012f)
                 drawOval(col.copy(alpha = a), Offset(x - w * 0.01f, y - w * 0.015f), Size(w * 0.04f, w * 0.03f))
             }
-            MoveExtra.None -> {}
+            else -> {}
         }
     }
 }
