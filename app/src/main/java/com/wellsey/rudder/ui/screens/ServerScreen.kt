@@ -168,8 +168,8 @@ private fun UnraidHeader(u: UnraidOverview) {
             }
             val (label, colour) = if (u.started) "Array started" to Palette.Green else "Array stopped" to Palette.Red
             Text(
-                label, color = colour, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(colour.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 4.dp)
+                label, color = colour, fontWeight = FontWeight.Bold, style = com.wellsey.rudder.ui.components.centred(12.sp),
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(colour.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 6.dp)
             )
         }
         if (u.cpu.isNotBlank()) Text(u.cpu, color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
@@ -284,7 +284,7 @@ private fun DockerSection(vm: RudderViewModel, containers: List<Container>) {
             ) {
                 Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Palette.Wash.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
                     if (c.icon != null) AsyncImage(c.icon, null, Modifier.size(30.dp), contentScale = ContentScale.Fit)
-                    else Text(c.name.take(1).uppercase(), color = Palette.Dim, fontWeight = FontWeight.Bold)
+                    else Text(c.name.take(1).uppercase(), color = Palette.Dim, fontWeight = FontWeight.Bold, style = com.wellsey.rudder.ui.components.centred(16.sp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {

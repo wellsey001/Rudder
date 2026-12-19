@@ -178,7 +178,7 @@ private fun EpisodeRow(ep: Episode, onMonitor: () -> Unit, onSearch: () -> Unit,
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    "${ep.number}", fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                    "${ep.number}", fontWeight = FontWeight.Bold, style = com.wellsey.rudder.ui.components.centred(14.sp),
                     color = when {
                         ep.hasFile -> Palette.Green
                         ep.monitored && ep.aired -> Palette.Red

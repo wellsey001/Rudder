@@ -246,9 +246,9 @@ fun Pill(text: String, on: Boolean, onClick: () -> Unit) {
     Text(
         text,
         color = if (on) Palette.OnAccent else Palette.Text,
-        fontSize = 13.sp, fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.Medium, style = centred(13.sp),
         modifier = Modifier.press { if (!on) Buzz.tick(); onClick() }.clip(RoundedCornerShape(50)).background(if (on) Palette.Accent else Palette.Wash.copy(alpha = 0.08f))
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
     )
 }
 
@@ -320,3 +320,17 @@ fun Modifier.press(enabled: Boolean = true, onClick: () -> Unit): Modifier = com
         alpha = if (pressed && enabled) 0.88f else 1f
     }.clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
 }
+
+/**
+ * For numbers and short labels inside badges, pills and little tiles: no font padding and the line
+ * trimmed to the text itself, so it sits in the middle instead of a touch low.
+ */
+fun centred(size: androidx.compose.ui.unit.TextUnit) = androidx.compose.ui.text.TextStyle(
+    fontSize = size,
+    lineHeight = size,
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+        androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+    ),
+)

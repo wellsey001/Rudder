@@ -236,8 +236,8 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                                         }
                                         if (q.problem != null) {
                                             Text(
-                                                "Problem", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(Palette.Red).padding(horizontal = 7.dp, vertical = 2.dp)
+                                                "Problem", color = Color.White, fontWeight = FontWeight.Bold, style = com.wellsey.rudder.ui.components.centred(11.sp),
+                                                modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(Palette.Red).padding(horizontal = 7.dp, vertical = 4.dp)
                                             )
                                         }
                                     }

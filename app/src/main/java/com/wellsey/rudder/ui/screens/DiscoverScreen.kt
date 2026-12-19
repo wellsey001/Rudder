@@ -198,8 +198,8 @@ private fun StatusChip(m: SeerrMedia, modifier: Modifier = Modifier) {
         else -> Palette.Accent
     }
     Text(
-        if (label == "Waiting for approval") "Pending" else label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-        modifier = modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 7.dp, vertical = 3.dp)
+        if (label == "Waiting for approval") "Pending" else label, color = Color.White, fontWeight = FontWeight.Bold, style = com.wellsey.rudder.ui.components.centred(11.sp),
+        modifier = modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 7.dp, vertical = 5.dp)
     )
 }
 

@@ -150,8 +150,8 @@ private fun PosterTile(m: Media, onLong: () -> Unit, onClick: () -> Unit) {
             }
             if (badge != null) {
                 Text(
-                    badge.first, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(badge.second).padding(horizontal = 7.dp, vertical = 2.dp)
+                    badge.first, color = Color.White, fontWeight = FontWeight.Bold, style = com.wellsey.rudder.ui.components.centred(11.sp),
+                    modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(badge.second).padding(horizontal = 7.dp, vertical = 4.dp)
                 )
             }
         }

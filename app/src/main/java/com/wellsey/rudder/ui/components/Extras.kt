@@ -283,10 +283,10 @@ fun SectionSwitchRow() {
             val (label, on) = info.pages[i]
             Text(
                 label,
-                color = if (on) Palette.OnAccent else Palette.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                color = if (on) Palette.OnAccent else Palette.Text, fontWeight = FontWeight.Bold, style = centred(15.sp),
                 modifier = Modifier.press { if (!on) { Buzz.tick(); info.onPick(i) } }
                     .clip(RoundedCornerShape(50)).background(if (on) Palette.Accent else Palette.Wash.copy(alpha = 0.08f))
-                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,9 +62,11 @@ fun NotificationBell(nav: Nav) {
         }
         if (unread > 0) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(16.dp).clip(CircleShape).background(Palette.Accent),
+                Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp)
+                    .then(Modifier.defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)).clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .background(Palette.Accent).padding(horizontal = 3.dp, vertical = 3.dp),
                 contentAlignment = Alignment.Center
-            ) { Text(if (unread > 9) "9+" else "$unread", color = Palette.Bg, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold) }
+            ) { Text(if (unread > 9) "9+" else "$unread", color = Palette.Bg, fontWeight = FontWeight.ExtraBold, style = com.wellsey.rudder.ui.components.centred(10.sp)) }
         }
     }
 

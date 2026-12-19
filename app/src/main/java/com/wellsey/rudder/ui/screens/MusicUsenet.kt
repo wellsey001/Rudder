@@ -402,8 +402,8 @@ fun MusicScreen(vm: RudderViewModel, nav: Nav) {
                 Box {
                     Poster(a.image, Modifier.fillMaxWidth().aspectRatio(1f))
                     if (!a.monitored || (a.monitored && !a.complete && a.tracks > 0)) Text(
-                        if (!a.monitored) "Auto-download off" else "${a.tracks - a.haveTracks} missing", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(if (!a.monitored) Color(0xCC444C5C) else Palette.Red.copy(alpha = 0.9f)).padding(horizontal = 7.dp, vertical = 2.dp)
+                        if (!a.monitored) "Auto-download off" else "${a.tracks - a.haveTracks} missing", color = Color.White, fontWeight = FontWeight.Bold, style = com.wellsey.rudder.ui.components.centred(11.sp),
+                        modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(if (!a.monitored) Color(0xCC444C5C) else Palette.Red.copy(alpha = 0.9f)).padding(horizontal = 7.dp, vertical = 4.dp)
                     )
                 }
                 if (a.tracks > 0) Progress(a.haveTracks.toFloat() / a.tracks, Modifier.padding(top = 6.dp), if (a.complete) Palette.Green else Palette.Accent)
