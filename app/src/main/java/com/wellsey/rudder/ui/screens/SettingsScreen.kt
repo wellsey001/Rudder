@@ -750,6 +750,12 @@ private fun LockCard() {
             if (want) com.wellsey.rudder.ui.components.Buzz.ok()
         }
         Spacer(Modifier.height(10.dp))
+        var opening by remember { mutableStateOf(com.wellsey.rudder.Opening.isOn(ctx)) }
+        ToggleRow("Opening animation", "Plays when you open Rudder", opening, true) { want ->
+            opening = want
+            com.wellsey.rudder.Opening.setOn(ctx, want)
+        }
+        Spacer(Modifier.height(10.dp))
         ToggleRow(
             "Lock Rudder",
             if (AppLock.available(ctx)) "Ask for your fingerprint or screen lock when you open Rudder" else "Set up a fingerprint or screen lock on your phone to use this",
