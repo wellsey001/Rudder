@@ -38,6 +38,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Opening.play(this, savedInstanceState, R.raw.opening, 0xFFFF8A4C.toInt())
         handle(intent)
         setContent {
             RudderTheme {
