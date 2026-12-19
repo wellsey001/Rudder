@@ -343,6 +343,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
 
         if (stab == STab.Themes) item { ThemesSettings() }
 
+        if (stab == STab.Look) item { OpeningCard() }
         if (stab == STab.Look) item { SectionHeader("Security") }
         if (stab == STab.Look) item { LockCard() }
         if (stab == STab.Look) item { SectionHeader("Tablet and screen") }
@@ -735,6 +736,16 @@ private fun TabBarCard() {
     }
 }
 
+@Composable
+private fun OpeningCard() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(com.wellsey.rudder.Opening.isOn(ctx)) }
+    ToggleRow("Opening animation", "Plays when you open Rudder", on, true) { want ->
+        on = want
+        com.wellsey.rudder.Opening.setOn(ctx, want)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LockCard() {
@@ -748,12 +759,6 @@ private fun LockCard() {
             com.wellsey.rudder.ui.components.Buzz.enabled = want
             buzz = want
             if (want) com.wellsey.rudder.ui.components.Buzz.ok()
-        }
-        Spacer(Modifier.height(10.dp))
-        var opening by remember { mutableStateOf(com.wellsey.rudder.Opening.isOn(ctx)) }
-        ToggleRow("Opening animation", "Plays when you open Rudder", opening, true) { want ->
-            opening = want
-            com.wellsey.rudder.Opening.setOn(ctx, want)
         }
         Spacer(Modifier.height(10.dp))
         ToggleRow(
