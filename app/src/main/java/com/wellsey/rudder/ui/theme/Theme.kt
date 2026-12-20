@@ -149,7 +149,12 @@ fun RudderTheme(content: @Composable () -> Unit) {
         Mode.Dark -> true
         Mode.Light -> false
     }
-    val colors = skinColors(skin, dark, accent)
+    // The accent picked for every app in Knock-Off, if there is one. The silly skins keep their own.
+    val picked = com.wellsey.rudder.Suite.accent(androidx.compose.ui.platform.LocalContext.current)
+    val colors = skinColors(skin, dark, accent).let {
+        if (picked == 0 || (skin != Skin.Standard && skin != Skin.Ruder)) it
+        else it.copy(accent = Color(com.wellsey.rudder.Suite.tuned(picked, !it.isLight)))
+    }
     val base = if (!colors.isLight) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(
         primary = colors.accent,

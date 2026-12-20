@@ -10,6 +10,10 @@
     <!-- "Check for updates" downloads the new APK and opens the installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <queries>
+        <package android:name="com.wellsey.knockoff" />
+    </queries>
+
     <application
         android:name=".RudderApp"
         android:allowBackup="false"
@@ -157,5 +161,11 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_files" />
         </provider>
+        <!-- The link with Knock-Off: backups, the shared look, search and crash reports. It checks the caller is Knock-Off. -->
+        <provider
+            android:name="com.wellsey.rudder.Suite"
+            android:authorities="com.wellsey.rudder.suite"
+            android:exported="true"
+            android:initOrder="1000" />
     </application>
 </manifest>
