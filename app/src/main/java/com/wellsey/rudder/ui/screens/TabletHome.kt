@@ -156,7 +156,7 @@ fun TabletHome(vm: RudderViewModel, nav: Nav) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.mascot_rudder), "Cap'n Rudd", Modifier.size(52.dp))
                 Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                    Text(com.wellsey.rudder.ui.theme.Say.greeting() ?: greeting(), color = Palette.Text, fontSize = if (com.wellsey.rudder.ui.theme.Say.talking) 22.sp else 30.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(com.wellsey.rudder.ui.theme.Say.greeting() ?: (if (com.wellsey.rudder.Seasonal.christmas) com.wellsey.rudder.util.Fmt.xmasGreeting() else greeting()), color = Palette.Text, fontSize = if (com.wellsey.rudder.ui.theme.Say.talking) 22.sp else 30.sp, fontWeight = FontWeight.ExtraBold)
                     val down = shown.count { status[it.id]?.online == false }
                     Text(
                         LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK)) + " · " +

@@ -122,7 +122,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                     }
                 }
 
-                com.wellsey.rudder.ui.theme.Say.greeting()?.let { g ->
+                (com.wellsey.rudder.ui.theme.Say.greeting() ?: if (com.wellsey.rudder.Seasonal.christmas) com.wellsey.rudder.util.Fmt.xmasGreeting() else null)?.let { g ->
                     item { Text(g, color = Palette.Dim, fontSize = 15.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, modifier = Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) }
                 }
                 if (services.isEmpty()) {

@@ -59,6 +59,9 @@ fun ThemesSettings() {
     }
 
     Column {
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass().padding(16.dp)) {
+            com.wellsey.rudder.SeasonalSetting()
+        }
         // What it sounds like right now.
         Say.greeting()?.let {
             Column(Modifier.fillMaxWidth().padding(top = 12.dp).glass().padding(16.dp)) {

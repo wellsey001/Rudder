@@ -1,6 +1,6 @@
 package com.wellsey.rudder
 
-import android.Manifest
+import androidx.compose.foundation.layout.fillMaxSizeandroid.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -41,7 +41,9 @@ class MainActivity : FragmentActivity() {
         Opening.play(this, savedInstanceState, R.raw.opening, 0xFFFF8A4C.toInt())
         handle(intent)
         setContent {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
             RudderTheme {
+com.wellsey.rudder.SeasonalTheme {
                 val locked by AppLock.locked.collectAsState()
                 val lockOn by AppLock.enabled.collectAsState()
                 Shell(vm, openTab)
@@ -53,7 +55,11 @@ class MainActivity : FragmentActivity() {
                 // Keep Rudder's screen out of the recent-apps preview while the lock is on.
                 LaunchedEffect(lockOn) { if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!lockOn) }
             }
+}
+        
+            com.wellsey.rudder.SeasonalLayer()
         }
+    }
     }
 
     override fun onNewIntent(intent: Intent) {

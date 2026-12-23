@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from the mascot designs; edit the source shapes, not this file. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="220" android:viewportHeight="220">
+    <group android:translateX="10" android:translateY="10">
+    <group android:rotation="-8" android:pivotX="96" android:pivotY="52.63">
+        <path android:pathData="M76.54056,54.6332Q82.10040000000001,15.220110000000002 107.583,8.617800000000003Q121.4826,4.617800000000003 123.7992,20.2008Q115.92276000000001,15.567600000000002 107.583,22.517400000000002Q112.2162,43.3668 115.45944,54.6332Z" android:fillColor="#FFD7263D" android:strokeColor="#FF8E1424" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:rotation="-8" android:pivotX="96" android:pivotY="52.63">
+        <path android:pathData="M86.7336,41.050200000000004Q93.6834,31.783800000000003 106.65636,14.177640000000002" android:strokeColor="#CCF2667A" android:strokeWidth="2.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:rotation="-8" android:pivotX="96" android:pivotY="52.63">
+        <path android:pathData="M77.47,48h37.07a4.63,4.63 0 0,1 4.63,4.63v0a4.63,4.63 0 0,1 -4.63,4.63h-37.07a4.63,4.63 0 0,1 -4.63,-4.63v-0a4.63,4.63 0 0,1 4.63,-4.63Z" android:fillColor="#FFFFFFFF" android:strokeColor="#FFDDE6EF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:rotation="-8" android:pivotX="96" android:pivotY="52.63">
+        <path android:pathData="M118.24,21.13a6.02,6.02 0 1,0 12.05,0a6.02,6.02 0 1,0 -12.05,0Z" android:fillColor="#FFFFFFFF" android:strokeColor="#FFDDE6EF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    </group>
+</vector>

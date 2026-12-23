@@ -77,6 +77,18 @@ object Fmt {
         }
     }
 
+    /** A festive line for the home screen while the Christmas look is on. */
+    fun xmasGreeting(): String {
+        val d = java.time.LocalDate.now()
+        return when {
+            d.monthValue == 12 && d.dayOfMonth < 24 -> "Ho ho ho! ${25 - d.dayOfMonth} sleeps till Christmas."
+            d.monthValue == 12 && d.dayOfMonth == 24 -> "It's Christmas Eve! One more sleep."
+            d.monthValue == 12 && d.dayOfMonth == 25 -> "Merry Christmas, shipmate!"
+            d.monthValue == 12 -> "Still full of turkey? Grab a film."
+            else -> "Happy New Year from the crew!"
+        }
+    }
+
     fun greeting(): String = when (LocalTime.now().hour) {
         in 5..11 -> "Morning! Here's your ship."
         in 12..17 -> "Afternoon! All hands on deck."

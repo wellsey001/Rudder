@@ -151,9 +151,23 @@ fun RudderTheme(content: @Composable () -> Unit) {
     }
     // The accent picked for every app in Knock-Off, if there is one. The silly skins keep their own.
     val picked = com.wellsey.rudder.Suite.accent(androidx.compose.ui.platform.LocalContext.current)
+    val ctx0 = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { com.wellsey.rudder.Seasonal.load(ctx0) }
+    val festive = com.wellsey.rudder.Seasonal.christmas && (skin == Skin.Standard || skin == Skin.Ruder)
     val colors = skinColors(skin, dark, accent).let {
-        if (picked == 0 || (skin != Skin.Standard && skin != Skin.Ruder)) it
+        if (picked == 0 || festive || (skin != Skin.Standard && skin != Skin.Ruder)) it
         else it.copy(accent = Color(com.wellsey.rudder.Suite.tuned(picked, !it.isLight)))
+    }.let {
+        // Christmas: a pine-night background with red, gold and green glows, and a festive red.
+        if (!festive) it
+        else if (!it.isLight) it.copy(
+            bg = Color(0xFF071A13), accent = Color(0xFFE23D4F), onAccent = Color.White,
+            glows = listOf(Color(0x55D7263D), Color(0x40F5C451), Color(0x403BB273)),
+        )
+        else it.copy(
+            accent = Color(0xFFC8102E), onAccent = Color.White,
+            glows = listOf(Color(0x33D7263D), Color(0x30F5C451), Color(0x333BB273)),
+        )
     }
     val base = if (!colors.isLight) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(

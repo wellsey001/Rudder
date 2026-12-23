@@ -300,6 +300,7 @@ fun MovingMascot(rig: Rig, move0: Move, p: Float, size: Dp, label: String = "", 
         ) {
             var i = 0
             val layers = rig.layers
+            val hat = xmasHat(rig)
             while (i < layers.size) {
                 if (!layers[i].root) {
                     Part(layers[i], parts.roles[i], move, parts, p, eyes, unit)
@@ -315,6 +316,7 @@ fun MovingMascot(rig: Rig, move0: Move, p: Float, size: Dp, label: String = "", 
                         if (move.rude > 0 && f != null && last == layers.indexOfLast { it.root }) {
                             Canvas(Modifier.matchParentSize()) { rudeFace(move, p, f) }
                         }
+                        if (hat != 0 && last == layers.indexOfLast { it.root }) Image(painterResource(hat), null, Modifier.matchParentSize())
                     }
                     i = j
                 }
@@ -348,10 +350,10 @@ private fun androidx.compose.foundation.layout.BoxScope.Part(l: RigLayer, role: 
     val f = parts.face
     if (role == Role.Arm && move.rude > 0 && f != null && parts.hasArm) {
         Box(styled) {
-            Image(painterResource(l.res), null, Modifier.matchParentSize())
+            Image(painterResource(xmasRes(l.res)), null, Modifier.matchParentSize())
             Canvas(Modifier.matchParentSize()) { rudeHand(move, p, f) }
         }
-    } else Image(painterResource(l.res), null, styled)
+    } else Image(painterResource(xmasRes(l.res)), null, styled)
 }
 
 /** The bits drawn around a move: sparkles, confetti, a sign, z's, a worried drop, music notes. */

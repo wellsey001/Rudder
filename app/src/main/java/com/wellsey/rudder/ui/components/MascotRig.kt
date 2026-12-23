@@ -56,10 +56,12 @@ fun RigView(rig: Rig, size: Dp, p: Float, modifier: Modifier = Modifier) {
         val unit = size.value / 220f
         var i = 0
         val layers = rig.layers
+        val hat = xmasHat(rig)
+        val lastRoot = layers.indexOfLast { it.root }
         while (i < layers.size) {
             if (!layers[i].root) {
                 val l = layers[i]
-                Image(painterResource(l.res), null, Modifier.matchParentSize().animate(l.anim, l.px, l.py, p, unit * density()))
+                Image(painterResource(xmasRes(l.res)), null, Modifier.matchParentSize().animate(l.anim, l.px, l.py, p, unit * density()))
                 i++
             } else {
                 // A run of parts that move together with the whole character.
@@ -67,13 +69,38 @@ fun RigView(rig: Rig, size: Dp, p: Float, modifier: Modifier = Modifier) {
                 while (j < layers.size && layers[j].root) j++
                 val group = layers.subList(i, j)
                 Box(Modifier.matchParentSize().animate(rig.root, rig.px, rig.py, p, unit * density())) {
-                    group.forEach { l -> Image(painterResource(l.res), null, Modifier.matchParentSize().animate(l.anim, l.px, l.py, p, unit * density())) }
+                    group.forEach { l -> Image(painterResource(xmasRes(l.res)), null, Modifier.matchParentSize().animate(l.anim, l.px, l.py, p, unit * density())) }
+                    if (hat != 0 && j - 1 == lastRoot) Image(painterResource(hat), null, Modifier.matchParentSize())
                 }
                 i = j
             }
         }
+        if (hat != 0 && lastRoot < 0) Image(painterResource(hat), null, Modifier.matchParentSize())
     }
 }
+
+/** At Christmas each mascot wears a Santa hat; Cap'n Rudd swaps his captain's hat for one. 0 means none. */
+@Composable
+fun xmasHat(rig: Rig): Int {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember { com.wellsey.rudder.Seasonal.load(ctx) }
+    if (!com.wellsey.rudder.Seasonal.christmas) return 0
+    return androidx.compose.runtime.remember(rig) {
+        val res = ctx.resources
+        val names = rig.layers.map { runCatching { res.getResourceEntryName(it.res) }.getOrDefault("") }
+        if (names.any { it == "mascot_rudder_hat" }) 0
+        else {
+            val key = (names.firstOrNull { it.endsWith("_shadow") } ?: names.firstOrNull { it.startsWith("mascot_") })?.removePrefix("mascot_")?.substringBeforeLast('_') ?: ""
+            @Suppress("DiscouragedApi")
+            if (key.isEmpty()) 0 else res.getIdentifier("mascot_${key}_xmas", "drawable", ctx.packageName)
+        }
+    }
+}
+
+/** Swaps Cap'n Rudd's hat for the Santa one at Christmas. */
+@Composable
+fun xmasRes(id: Int): Int =
+    if (id == com.wellsey.rudder.R.drawable.mascot_rudder_hat && com.wellsey.rudder.Seasonal.christmas) com.wellsey.rudder.R.drawable.mascot_rudder_hat_xmas else id
 
 @Composable
 private fun density(): Float = androidx.compose.ui.platform.LocalDensity.current.density
