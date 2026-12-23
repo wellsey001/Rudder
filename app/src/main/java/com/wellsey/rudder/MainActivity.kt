@@ -1,6 +1,7 @@
 package com.wellsey.rudder
 
-import androidx.compose.foundation.layout.fillMaxSizeandroid.Manifest
+import androidx.compose.foundation.layout.fillMaxSize
+import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
