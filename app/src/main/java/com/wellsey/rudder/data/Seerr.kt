@@ -27,6 +27,7 @@ data class SeerrRequest(
     val createdAt: Instant?,
     val seasons: List<Int>,
     val is4k: Boolean,
+    val tvdbId: Int = 0,
 ) {
     val key: String get() = "$serviceId:$id"
     val pending: Boolean get() = status == 1
@@ -143,7 +144,7 @@ class SeerrClient(private val s: ServiceConfig) {
         return SeerrRequest(
             s.id, r.optInt("id"), r.optInt("status"), media.optInt("status"), tv, tmdbId,
             d.title, d.year, d.poster, d.overview, who, ArrClient.parseInstant(r.optString("createdAt")),
-            seasons, r.optBoolean("is4k")
+            seasons, r.optBoolean("is4k"), media.optInt("tvdbId")
         )
     }
 

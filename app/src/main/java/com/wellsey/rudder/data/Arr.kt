@@ -535,6 +535,9 @@ class ArrClient(private val s: ServiceConfig) {
         call("PUT", "/api/v3/series/$seriesId", o.toString())
     }
 
+    /** One episode's file, with its mediaInfo (codecs, languages, subtitles). */
+    suspend fun episodeFile(fileId: Int): JSONObject = JSONObject(call("GET", "/api/v3/episodefile/$fileId"))
+
     suspend fun deleteEpisodeFile(fileId: Int) {
         call("DELETE", "/api/v3/episodefile/$fileId")
     }

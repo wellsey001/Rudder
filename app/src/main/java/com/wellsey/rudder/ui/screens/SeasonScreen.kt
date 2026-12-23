@@ -140,6 +140,9 @@ fun SeasonScreen(vm: RudderViewModel, key: String, season: Int, nav: Nav) {
                         nav.open(Route.Releases(serviceId, "episodeId=${ep.id}", show?.title ?: "Releases", "S%02dE%02d · %s".format(ep.season, ep.number, ep.title)))
                     },
                     onDelete = { confirmDelete = ep },
+                    loadFile = {
+                        com.wellsey.rudder.data.ServiceStore.get(serviceId)?.let { com.wellsey.rudder.data.ArrClient(it).episodeFile(ep.fileId) }
+                    },
                 )
             }
         }
@@ -162,7 +165,10 @@ fun SeasonScreen(vm: RudderViewModel, key: String, season: Int, nav: Nav) {
 }
 
 @Composable
-private fun EpisodeRow(ep: Episode, onMonitor: () -> Unit, onSearch: () -> Unit, onChoose: () -> Unit, onDelete: () -> Unit) {
+private fun EpisodeRow(
+    ep: Episode, onMonitor: () -> Unit, onSearch: () -> Unit, onChoose: () -> Unit, onDelete: () -> Unit,
+    loadFile: suspend () -> org.json.JSONObject?,
+) {
     var menu by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     Column(Modifier.press { open = !open }.fillMaxWidth().padding(bottom = 8.dp).glass().padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp)) {
@@ -224,6 +230,18 @@ private fun EpisodeRow(ep: Episode, onMonitor: () -> Unit, onSearch: () -> Unit,
                 listOfNotNull(aired, ep.overview.ifBlank { null }).joinToString("\n"),
                 color = Palette.Dim, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp, end = 10.dp)
             )
+            // The file itself: format, audio, subtitles and the rest, fetched when you open the episode
+            if (ep.hasFile && ep.fileId > 0) {
+                val rows by androidx.compose.runtime.produceState<List<com.wellsey.rudder.data.FileDetails.Row>?>(null, ep.fileId) {
+                    value = runCatching { com.wellsey.rudder.data.FileDetails.rows(loadFile()) }.getOrDefault(emptyList())
+                }
+                Text("FILE", color = Palette.Faint, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                when {
+                    rows == null -> Text("Getting the file details…", color = Palette.Faint, fontSize = 13.sp)
+                    rows!!.isEmpty() -> Text("Couldn't get the file details", color = Palette.Faint, fontSize = 13.sp)
+                    else -> com.wellsey.rudder.ui.components.FileDetailsList(rows!!, Modifier.padding(end = 10.dp))
+                }
+            }
         }
     }
 }

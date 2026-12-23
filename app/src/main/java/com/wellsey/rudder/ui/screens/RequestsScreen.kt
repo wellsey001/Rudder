@@ -65,7 +65,7 @@ fun RequestsScreen(vm: RudderViewModel, nav: Nav) {
         pick?.let { discover = it }
         RequestsPick.discover.value = null
     }
-    if (discover) DiscoverPage(vm, nav) { discover = false } else RequestsList(vm) { discover = true }
+    if (discover) DiscoverPage(vm, nav) { discover = false } else RequestsList(vm, nav) { discover = true }
 }
 
 /** The Requests / Discover switch at the top of the tab. */
@@ -78,7 +78,7 @@ fun RequestsSwitch(discover: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
+private fun RequestsList(vm: RudderViewModel, nav: Nav, toDiscover: () -> Unit) {
     val ctx = LocalContext.current
     val requests by vm.requests.collectAsState()
     var filter by com.wellsey.rudder.ui.components.rememberEnumPref("requests.filter", ReqFilter.Pending)
@@ -117,6 +117,16 @@ private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
         }) { if (approve) it.approve(r.id) else it.decline(r.id) }
     }
 
+    // Tapping a request opens it in your library, or Seerr's page for it if it isn't there yet.
+    fun open(r: SeerrRequest) {
+        val kind = if (r.tv) com.wellsey.rudder.data.Kind.TV else com.wellsey.rudder.data.Kind.MOVIE
+        val inLibrary = vm.library.value.firstOrNull { l ->
+            l.kind == kind && ((r.tmdbId > 0 && l.raw.optInt("tmdbId") == r.tmdbId) || (r.tv && r.tvdbId > 0 && l.raw.optInt("tvdbId") == r.tvdbId))
+        }
+        if (inLibrary != null) nav.open(Route.Detail(inLibrary.key))
+        else nav.open(Route.SeerrItem(r.serviceId, com.wellsey.rudder.data.SeerrMedia(r.tmdbId, r.tv, r.title, r.year, r.poster, null, r.overview, r.mediaStatus, 0.0)))
+    }
+
     quickR?.let { r ->
         com.wellsey.rudder.ui.components.QuickActions(r.title, "Asked for by ${r.requestedBy}", requestQuickActions(r, { ok -> decide(r, ok) }, null)) { quickR = null }
     }
@@ -138,7 +148,7 @@ private fun RequestsList(vm: RudderViewModel, toDiscover: () -> Unit) {
             if (shown.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.SEERR, if (filter == ReqFilter.Pending) "No requests waiting" else "No requests yet", if (filter == ReqFilter.Pending) "Nice. Twinkle will let you know when someone asks." else "When someone asks for something, it shows up here.")
         }
         items(shown, key = { it.key }) { r ->
-            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).pressLong(onLongClick = { quickR = r }) {}.glass().padding(12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).pressLong(onLongClick = { quickR = r }) { open(r) }.glass().padding(12.dp)) {
                 Row {
                     Poster(r.poster, Modifier.width(70.dp).height(105.dp), corner = 10.dp)
                     Spacer(Modifier.width(12.dp))

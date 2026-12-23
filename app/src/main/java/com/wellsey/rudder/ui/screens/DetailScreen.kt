@@ -203,6 +203,17 @@ fun DetailScreen(vm: RudderViewModel, key: String, nav: Nav) {
                         Progress(m.have.toFloat() / m.total, Modifier.padding(top = 10.dp), if (m.complete) Palette.Green else Palette.Accent)
                     }
 
+                    // A film's file: format, audio, subtitles and the rest
+                    if (m.kind == Kind.MOVIE) {
+                        val fileRows = remember(m.raw) { com.wellsey.rudder.data.FileDetails.rows(m.raw.optJSONObject("movieFile")) }
+                        if (fileRows.isNotEmpty()) {
+                            Column(Modifier.padding(top = 12.dp).fillMaxWidth().glass().padding(16.dp)) {
+                                Text("The file", color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(bottom = 6.dp))
+                                com.wellsey.rudder.ui.components.FileDetailsList(fileRows)
+                            }
+                        }
+                    }
+
                     val folder = m.raw.optString("path")
                     if (folder.isNotBlank()) {
                         val file = m.raw.optJSONObject("movieFile")?.optString("relativePath").orEmpty()
