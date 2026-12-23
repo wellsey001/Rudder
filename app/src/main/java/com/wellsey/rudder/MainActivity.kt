@@ -49,7 +49,7 @@ com.wellsey.rudder.SeasonalTheme {
                 Shell(vm, openTab)
                 com.wellsey.rudder.ui.components.ScreenKeeper()
                 if (locked) {
-                    LockScreen { AppLock.unlock(this) }
+                    LockScreen { AppLock.unlock(this@MainActivity) }
                     LaunchedEffect(Unit) { AppLock.unlock(this@MainActivity) }
                 }
                 // Keep Rudder's screen out of the recent-apps preview while the lock is on.
