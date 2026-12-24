@@ -2,6 +2,7 @@ package com.wellsey.rudder.ui.screens
 
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
 import com.wellsey.rudder.ui.components.glass
 import com.wellsey.rudder.ui.components.press
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,6 +72,28 @@ fun ServerHub(vm: RudderViewModel, nav: Nav) {
                         Text("Watched films and shows, the biggest items, copies kept twice", color = Palette.Dim, fontSize = 13.sp)
                     }
                     androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CleaningServices, null, tint = Palette.Accent)
+                }
+            }
+        }
+        if (services.any { it.type == ServiceType.UNRAID }) item {
+            androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                androidx.compose.foundation.layout.Row(
+                    Modifier.press { nav.open(Route.Manage()) }.fillMaxWidth().glass().padding(16.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                        Text("Manage server", color = Palette.Text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        Text("Files, compose stacks, shares, array, VMs, plugins and settings", color = Palette.Dim, fontSize = 13.sp)
+                    }
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.FolderOpen, null, tint = Palette.Accent)
+                }
+                androidx.compose.foundation.layout.Row(
+                    Modifier.padding(top = 8.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("Files", "Compose", "Shares", "Tools").forEach { t ->
+                        com.wellsey.rudder.ui.components.Pill(t, false) { nav.open(Route.Manage(t)) }
+                    }
                 }
             }
         }

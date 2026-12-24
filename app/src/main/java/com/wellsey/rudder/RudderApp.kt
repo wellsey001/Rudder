@@ -25,6 +25,7 @@ class RudderApp : Application(), coil.ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         ServiceStore.init(this)
+        com.wellsey.rudder.data.Ssh.init(this)
         com.wellsey.rudder.notify.Inbox.init(this)
         com.wellsey.rudder.ui.components.ViewPrefs.init(this)
         com.wellsey.rudder.ui.components.Buzz.init(this)

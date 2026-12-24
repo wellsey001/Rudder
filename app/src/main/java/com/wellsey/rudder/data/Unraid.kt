@@ -93,6 +93,9 @@ class UnraidClient(private val s: ServiceConfig) {
         private const val PARITY = "query { array { parityCheckStatus { running progress status errors } } }"
     }
 
+    /** Any GraphQL query or mutation, for the server manager. */
+    suspend fun gql(query: String, vars: JSONObject? = null): JSONObject = q(query, vars)
+
     private suspend fun q(query: String, vars: JSONObject? = null): JSONObject {
         val base = Reach.base(s)
         return withContext(Dispatchers.IO) {

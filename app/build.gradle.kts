@@ -37,6 +37,12 @@ android {
         }
     }
 
+    packaging {
+        resources {
+            excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -89,4 +95,8 @@ dependencies {
 
     // Posters and fanart
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // Server manager: SSH/SFTP to Unraid (files, compose), and YAML checks for compose files.
+    implementation("com.github.mwiede:jsch:0.2.21")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.79")
+    implementation("org.snakeyaml:snakeyaml-engine:2.8")
 }

@@ -197,6 +197,8 @@ sealed interface Route {
     data object Problems : Route
     /** Suggestions for what to delete to make room. */
     data object FreeSpace : Route
+    /** Files, compose stacks, shares and tools for the Unraid server. */
+    data class Manage(val tab: String = "Files") : Route
 }
 
 /** A request from outside (e.g. a notification) to show a tab. [id] makes repeats count. */
@@ -368,6 +370,7 @@ fun Shell(vm: RudderViewModel, openTab: OpenTab?) {
                 Route.ImportCheck -> ImportCheckScreen(vm, nav)
                 Route.Problems -> ProblemsScreen(nav)
                 Route.FreeSpace -> FreeSpaceScreen(vm, nav)
+                is Route.Manage -> ManageScreen(vm, nav, r.tab)
                 null -> Box(Modifier)
             }
         }
