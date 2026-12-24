@@ -3,6 +3,7 @@ package com.wellsey.rudder.ui.screens
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.rounded.FolderOpen
 import com.wellsey.rudder.ui.components.glass
 import com.wellsey.rudder.ui.components.press
 import androidx.compose.foundation.layout.PaddingValues
