@@ -10,6 +10,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +50,9 @@ import com.wellsey.rudder.ui.components.TextButton
 import com.wellsey.rudder.ui.components.glass
 import com.wellsey.rudder.ui.components.press
 
+/** One job in the update queue: what it's for, and how to run it. */
+private class Job(val key: String, val label: String, val run: suspend () -> com.wellsey.rudder.data.ExecResult)
+
 /** When the last full check finished, kept on the phone. */
 private object LastCheck {
     fun get(ctx: android.content.Context) = ctx.getSharedPreferences("server_updates", 0).getLong("checked", 0L)
@@ -59,6 +69,9 @@ fun ManageUpdates(st: ManageState) {
     var error by remember { mutableStateOf<String?>(null) }
     var showCurrent by remember { mutableStateOf(false) }
     var checked by remember { mutableStateOf(LastCheck.get(ctx)) }
+    var states by remember { mutableStateOf<Map<String, RowState>>(emptyMap()) }
+    val queue = remember { mutableListOf<Job>() }
+    var working by remember { mutableStateOf(false) }
 
     suspend fun reload() {
         try {
@@ -85,39 +98,45 @@ fun ManageUpdates(st: ManageState) {
         if (System.currentTimeMillis() - checked > 6 * 3600_000L) check()
     }
 
-    fun updateContainers(list: List<ContainerUpdate>) {
-        val title = if (list.size == 1) "Updating ${list[0].name}" else "Updating ${list.size} containers"
-        st.run("$title…") {
-            st.output = title to "Starting…"
-            val r = ServerUpdates.updateContainers(list.map { it.name }) { st.output = title to it.ifBlank { "Working…" } }
-            if (r.ok) Buzz.ok() else Buzz.error()
-            st.output = (if (r.ok) "Updated" else "Update finished with problems") to r.text
-            reload()
+    fun runQueue(jobs: List<Job>) {
+        val fresh = jobs.filter { states[it.key] !is RowState.Queued && states[it.key] !is RowState.Running }
+        if (fresh.isEmpty()) return
+        states = states + fresh.associate { it.key to RowState.Queued }
+        queue.addAll(fresh)
+        if (working) return
+        working = true
+        st.scope.launch {
+            var done = 0; var failed = 0
+            while (queue.isNotEmpty()) {
+                val job = queue.removeAt(0)
+                val left = queue.size
+                st.busy = "Updating ${job.label}" + if (left > 0) " · $left more to go" else "…"
+                states = states + (job.key to RowState.Running)
+                val r = try { job.run() } catch (e: Throwable) { com.wellsey.rudder.data.ExecResult(1, "", Http.friendly(e)) }
+                // "Not reinstalling same version" means it's already current: that's fine.
+                val ok = r.ok || r.text.contains("same version", true)
+                states = states + (job.key to if (ok) RowState.Done(r.text) else RowState.Failed(r.text))
+                if (ok) done++ else failed++
+            }
+            working = false
+            st.busy = null
+            if (failed == 0) Buzz.ok() else Buzz.error()
+            st.toast(if (failed == 0) "Updated $done" else "$done updated, $failed failed. Tap the ✕ to see why.")
+            runCatching { reload() }
         }
     }
-    fun updateStack(name: String) = st.run("Updating $name…") {
-        val r = Compose.update(Stack(name, name, "", true, ""))
-        if (r.ok) Buzz.ok() else Buzz.error()
-        st.output = "$name: Update" to r.text
-        reload()
-    }
-    fun updatePlugins(list: List<PluginUpdate>) = st.run(if (list.size == 1) "Updating ${list[0].name}…" else "Updating ${list.size} plugins…") {
-        val out = StringBuilder()
-        list.forEach { p ->
-            st.output = "Updating ${p.name}" to (out.toString() + "Updating ${p.name}…")
-            val r = ServerUpdates.updatePlugin(p)
-            out.append("── ${p.name}\n").append(r.text.trim()).append("\n\n")
-        }
-        Buzz.ok()
-        st.output = "Plugins updated" to out.toString().trim()
-        reload()
-    }
+    fun updateContainer(c: ContainerUpdate) = runQueue(listOf(
+        c.stack.let { stack -> if (stack != null) Job("c" + c.name, c.name) { Compose.update(Stack(stack, stack, "", true, "")) } else null }
+            ?: Job("c" + c.name, c.name) { ServerUpdates.updateContainers(listOf(c.name)) {} }
+    ))
+    fun updatePlugins(list: List<PluginUpdate>) = runQueue(list.map { p -> Job("p" + p.file, p.name) { ServerUpdates.updatePlugin(p) } })
 
     val all = containers.orEmpty()
-    val due = all.filter { it.hasUpdate }
-    val rest = all.filter { !it.hasUpdate }
-    val dueTemplates = due.filter { it.template && it.stack == null }
-    val pluginsDue = plugins.orEmpty().filter { it.hasUpdate }
+    val due = all.filter { it.hasUpdate || states.containsKey("c" + it.name) }
+    val rest = all.filter { it !in due }
+    val dueTemplates = due.filter { (it.template || it.stack != null) && it.hasUpdate && states["c" + it.name] == null }
+    val pluginsDue = plugins.orEmpty().filter { it.hasUpdate || states.containsKey("p" + it.file) }
+    val pluginsToDo = pluginsDue.filter { it.hasUpdate && states["p" + it.file] == null }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         item {
@@ -153,21 +172,15 @@ fun ManageUpdates(st: ManageState) {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader("Containers", Modifier.weight(1f))
                 if (dueTemplates.size > 1) TextButton(onClick = {
-                    st.ask("Update ${dueTemplates.size} containers?", "Each one is pulled, recreated with the same settings and started again if it was running. Each stops for a moment while it's swapped over.") {
-                        updateContainers(dueTemplates)
+                    st.ask("Update ${dueTemplates.size} containers?", "One at a time, each is pulled, recreated with the same settings and started again if it was running. Each stops for a moment while it's swapped over.") {
+                        dueTemplates.forEach { updateContainer(it) }
                     }
                 }) { Text("Update all", color = Palette.Accent, fontSize = 13.sp) }
             }
             if (containers != null && due.isEmpty()) Text("No container updates.", color = Palette.Dim, fontSize = 13.sp)
         }
         items(due, key = { "c" + it.name }) { c ->
-            ContainerRow(c) {
-                when {
-                    c.stack != null -> updateStack(c.stack)
-                    c.template -> updateContainers(listOf(c))
-                    else -> {}
-                }
-            }
+            ContainerRow(c, states["c" + c.name], onShow = { t -> st.output = c.name to t }) { updateContainer(c) }
         }
         if (rest.isNotEmpty()) item {
             TextButton(onClick = { showCurrent = !showCurrent }) {
@@ -178,13 +191,13 @@ fun ManageUpdates(st: ManageState) {
                 )
             }
         }
-        if (showCurrent) items(rest, key = { "r" + it.name }) { c -> ContainerRow(c, null) }
+        if (showCurrent) items(rest, key = { "r" + it.name }) { c -> ContainerRow(c, null, {}, null) }
 
         // ---- Plugins
         item {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader("Plugins", Modifier.weight(1f))
-                if (pluginsDue.size > 1) TextButton(onClick = { updatePlugins(pluginsDue) }) { Text("Update all", color = Palette.Accent, fontSize = 13.sp) }
+                if (pluginsToDo.size > 1) TextButton(onClick = { updatePlugins(pluginsToDo) }) { Text("Update all", color = Palette.Accent, fontSize = 13.sp) }
             }
             if (plugins != null && pluginsDue.isEmpty()) Text(
                 if (checked > 0) "No plugin updates." else "Tap Check now to look for plugin updates.",
@@ -195,9 +208,12 @@ fun ManageUpdates(st: ManageState) {
             Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass().padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(p.name, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${p.installed.ifBlank { "?" }} → ${p.latest}", color = Palette.Accent, fontSize = 12.sp)
+                    Text(
+                        if (states["p" + p.file] is RowState.Done) "Now ${p.latest.ifBlank { p.installed }}" else "${p.installed.ifBlank { "?" }} → ${p.latest}",
+                        color = Palette.Accent, fontSize = 12.sp
+                    )
                 }
-                TextButton(onClick = { updatePlugins(listOf(p)) }) { Text("Update", color = Palette.Accent) }
+                UpdateEnd(states["p" + p.file], onShow = { t -> st.output = p.name to t }) { updatePlugins(listOf(p)) }
             }
         }
         item {
@@ -209,8 +225,36 @@ fun ManageUpdates(st: ManageState) {
     }
 }
 
+/** Where one row is in the update queue. */
+sealed interface RowState {
+    data object Queued : RowState
+    data object Running : RowState
+    data class Done(val output: String) : RowState
+    data class Failed(val output: String) : RowState
+}
+
+/** The end of a row: Update, then waiting, a spinner while it updates, a tick when done, or a cross (tap for why). */
 @Composable
-private fun ContainerRow(c: ContainerUpdate, onUpdate: (() -> Unit)?) {
+private fun UpdateEnd(state: RowState?, onShow: (String) -> Unit, label: String = "Update", onUpdate: () -> Unit) {
+    Box(Modifier.padding(end = 12.dp).heightIn(min = 40.dp), contentAlignment = Alignment.CenterEnd) {
+        when (state) {
+            null -> TextButton(onClick = onUpdate) { Text(label, color = Palette.Accent) }
+            RowState.Queued -> Text("Waiting", color = Palette.Faint, fontSize = 13.sp)
+            RowState.Running -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Palette.Accent)
+            is RowState.Done -> Icon(
+                Icons.Rounded.CheckCircle, "Updated", tint = Palette.Green,
+                modifier = Modifier.size(26.dp).clip(CircleShape).press { onShow(state.output) }
+            )
+            is RowState.Failed -> Row(Modifier.clip(CircleShape).press { onShow(state.output) }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Error, "Failed", tint = Palette.Red, modifier = Modifier.size(24.dp))
+                Text(" Retry", color = Palette.Red, fontSize = 13.sp, modifier = Modifier.press(onClick = onUpdate))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContainerRow(c: ContainerUpdate, state: RowState?, onShow: (String) -> Unit, onUpdate: (() -> Unit)?) {
     Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass().padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(9.dp).clip(CircleShape).background(when (c.status) { "update" -> Palette.Accent; "current" -> Palette.Green; else -> Palette.Faint }))
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -220,13 +264,18 @@ private fun ContainerRow(c: ContainerUpdate, onUpdate: (() -> Unit)?) {
                     c.image,
                     c.stack?.let { "stack: $it" },
                     if (!c.running) "stopped" else null,
-                    when (c.status) { "update" -> "update available"; "current" -> "up to date"; else -> "not checked" },
+                    when {
+                        state is RowState.Done -> "updated"
+                        c.status == "update" -> "update available"
+                        c.status == "current" -> "up to date"
+                        else -> "not checked"
+                    },
                 ).joinToString(" · "),
                 color = Palette.Dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             if (onUpdate != null && c.stack == null && !c.template)
                 Text("Not made from an Unraid template, so update it wherever you set it up.", color = Palette.Faint, fontSize = 11.sp)
         }
-        if (onUpdate != null && (c.stack != null || c.template)) TextButton(onClick = onUpdate) { Text(if (c.stack != null) "Update stack" else "Update", color = Palette.Accent) }
+        if (onUpdate != null && (c.stack != null || c.template || state != null)) UpdateEnd(state, onShow, if (c.stack != null) "Update stack" else "Update", onUpdate)
     }
 }

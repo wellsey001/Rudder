@@ -118,7 +118,7 @@ object ServerUpdates {
     suspend fun plugins(): List<PluginUpdate> {
         val r = Ssh.exec(
             "for f in /boot/config/plugins/*.plg; do b=\$(basename \"\$f\"); n=\${b%.plg}; " +
-                "cur=\$(plugin version \"\$f\" 2>/dev/null); new=''; [ -f \"/tmp/plugins/\$b\" ] && new=\$(plugin version \"/tmp/plugins/\$b\" 2>/dev/null); " +
+                "i=\"/var/log/plugins/\$b\"; [ -f \"\$i\" ] || i=\"\$f\"; cur=\$(plugin version \"\$i\" 2>/dev/null); new=''; [ -f \"/tmp/plugins/\$b\" ] && new=\$(plugin version \"/tmp/plugins/\$b\" 2>/dev/null); " +
                 "printf '%s\\t%s\\t%s\\n' \"\$b\" \"\$cur\" \"\$new\"; done"
         )
         return r.out.lines().filter { it.contains('\t') }.map { l ->
