@@ -136,7 +136,7 @@ fun ManageScreen(vm: RudderViewModel, nav: Nav, start: String) {
                 }
                 Text("Manage server", color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.padding(top = 10.dp, bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Files", "Compose", "Shares", "Tools").forEach { t -> Pill(t, st.tab == t) { st.tab = t } }
+                    listOf("Files", "Compose", "Updates", "Shares", "Tools").forEach { t -> Pill(t, st.tab == t) { st.tab = t } }
                 }
                 st.busy?.let { b ->
                     Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -146,11 +146,12 @@ fun ManageScreen(vm: RudderViewModel, nav: Nav, start: String) {
                 }
             }
             Box(Modifier.weight(1f)) {
-                val needsSsh = st.tab == "Files" || st.tab == "Compose"
+                val needsSsh = st.tab == "Files" || st.tab == "Compose" || st.tab == "Updates"
                 if (needsSsh && ssh?.ready != true) {
                     Column(Modifier.padding(horizontal = 20.dp)) {
                         Hint(
                             if (st.tab == "Files") "Files works over SSH. Set up the login once and you can browse, upload, download and edit anything on the server."
+                            else if (st.tab == "Updates") "Checking for and installing container and plugin updates works over SSH, using Unraid's own updater. Set up the login first."
                             else "Compose stacks are saved by SSH into Compose Manager's folder, then started with docker compose. Set up the login first."
                         )
                         Spacer(Modifier.height(10.dp))
@@ -162,6 +163,7 @@ fun ManageScreen(vm: RudderViewModel, nav: Nav, start: String) {
                 } else when (st.tab) {
                     "Files" -> ManageFiles(st)
                     "Compose" -> ManageCompose(st)
+                    "Updates" -> ManageUpdates(st)
                     "Shares" -> ManageShares(vm, st)
                     else -> ManageTools(vm, st)
                 }

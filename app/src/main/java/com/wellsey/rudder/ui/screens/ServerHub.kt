@@ -84,7 +84,7 @@ fun ServerHub(vm: RudderViewModel, nav: Nav) {
                 ) {
                     androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
                         Text("Manage server", color = Palette.Text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        Text("Files, compose stacks, shares, array, VMs, plugins and settings", color = Palette.Dim, fontSize = 13.sp)
+                        Text("Files, compose stacks, updates, shares, array, VMs, plugins and settings", color = Palette.Dim, fontSize = 13.sp)
                     }
                     androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.FolderOpen, null, tint = Palette.Accent)
                 }
@@ -92,7 +92,7 @@ fun ServerHub(vm: RudderViewModel, nav: Nav) {
                     Modifier.padding(top = 8.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                     horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("Files", "Compose", "Shares", "Tools").forEach { t ->
+                    listOf("Files", "Compose", "Updates", "Shares", "Tools").forEach { t ->
                         com.wellsey.rudder.ui.components.Pill(t, false) { nav.open(Route.Manage(t)) }
                     }
                 }

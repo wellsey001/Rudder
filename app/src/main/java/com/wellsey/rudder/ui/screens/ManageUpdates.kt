@@ -1,0 +1,232 @@
+package com.wellsey.rudder.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.wellsey.rudder.data.Compose
+import com.wellsey.rudder.data.ContainerUpdate
+import com.wellsey.rudder.data.Http
+import com.wellsey.rudder.data.PluginUpdate
+import com.wellsey.rudder.data.ServerUpdates
+import com.wellsey.rudder.data.Stack
+import com.wellsey.rudder.ui.components.Buzz
+import com.wellsey.rudder.ui.components.Hint
+import com.wellsey.rudder.ui.components.Palette
+import com.wellsey.rudder.ui.components.Pill
+import com.wellsey.rudder.ui.components.SectionHeader
+import com.wellsey.rudder.ui.components.TextButton
+import com.wellsey.rudder.ui.components.glass
+import com.wellsey.rudder.ui.components.press
+
+/** When the last full check finished, kept on the phone. */
+private object LastCheck {
+    fun get(ctx: android.content.Context) = ctx.getSharedPreferences("server_updates", 0).getLong("checked", 0L)
+    fun set(ctx: android.content.Context) = ctx.getSharedPreferences("server_updates", 0).edit().putLong("checked", System.currentTimeMillis()).apply()
+}
+
+/** Docker containers and plugins with newer versions, and buttons to update them. */
+@Composable
+fun ManageUpdates(st: ManageState) {
+    val ctx = LocalContext.current
+    var containers by remember { mutableStateOf<List<ContainerUpdate>?>(null) }
+    var plugins by remember { mutableStateOf<List<PluginUpdate>?>(null) }
+    var os by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showCurrent by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf(LastCheck.get(ctx)) }
+
+    suspend fun reload() {
+        try {
+            containers = ServerUpdates.containers()
+            plugins = ServerUpdates.plugins()
+            if (os.isBlank()) os = ServerUpdates.os()
+            error = null
+        } catch (e: Throwable) { error = Http.friendly(e) }
+    }
+    fun check() = st.run("Checking for updates… (this can take a minute)") {
+        val c = ServerUpdates.checkContainers()
+        val p = ServerUpdates.checkPlugins()
+        LastCheck.set(ctx); checked = LastCheck.get(ctx)
+        reload()
+        val n = containers.orEmpty().count { it.hasUpdate } + plugins.orEmpty().count { it.hasUpdate }
+        if (!c.ok && containers.orEmpty().none { it.status != "unknown" }) st.output = "Container check" to c.text
+        else if (!p.ok) st.output = "Plugin check" to p.text
+        Buzz.ok()
+        st.toast(if (n == 0) "Everything's up to date" else "$n update${if (n == 1) "" else "s"} available")
+    }
+    LaunchedEffect(st.reload, st.sshVersion) {
+        st.run("Loading…") { reload() }
+        // Check on opening if it's been a while.
+        if (System.currentTimeMillis() - checked > 6 * 3600_000L) check()
+    }
+
+    fun updateContainers(list: List<ContainerUpdate>) {
+        val title = if (list.size == 1) "Updating ${list[0].name}" else "Updating ${list.size} containers"
+        st.run("$title…") {
+            st.output = title to "Starting…"
+            val r = ServerUpdates.updateContainers(list.map { it.name }) { st.output = title to it.ifBlank { "Working…" } }
+            if (r.ok) Buzz.ok() else Buzz.error()
+            st.output = (if (r.ok) "Updated" else "Update finished with problems") to r.text
+            reload()
+        }
+    }
+    fun updateStack(name: String) = st.run("Updating $name…") {
+        val r = Compose.update(Stack(name, name, "", true, ""))
+        if (r.ok) Buzz.ok() else Buzz.error()
+        st.output = "$name: Update" to r.text
+        reload()
+    }
+    fun updatePlugins(list: List<PluginUpdate>) = st.run(if (list.size == 1) "Updating ${list[0].name}…" else "Updating ${list.size} plugins…") {
+        val out = StringBuilder()
+        list.forEach { p ->
+            st.output = "Updating ${p.name}" to (out.toString() + "Updating ${p.name}…")
+            val r = ServerUpdates.updatePlugin(p)
+            out.append("── ${p.name}\n").append(r.text.trim()).append("\n\n")
+        }
+        Buzz.ok()
+        st.output = "Plugins updated" to out.toString().trim()
+        reload()
+    }
+
+    val all = containers.orEmpty()
+    val due = all.filter { it.hasUpdate }
+    val rest = all.filter { !it.hasUpdate }
+    val dueTemplates = due.filter { it.template && it.stack == null }
+    val pluginsDue = plugins.orEmpty().filter { it.hasUpdate }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        when {
+                            containers == null -> "Looking…"
+                            due.isEmpty() && pluginsDue.isEmpty() -> "Everything's up to date"
+                            else -> listOfNotNull(
+                                if (due.isNotEmpty()) "${due.size} container${if (due.size == 1) "" else "s"}" else null,
+                                if (pluginsDue.isNotEmpty()) "${pluginsDue.size} plugin${if (pluginsDue.size == 1) "" else "s"}" else null,
+                            ).joinToString(" and ") + " to update"
+                        },
+                        color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp
+                    )
+                    Text(
+                        (if (checked > 0) "Checked ${com.wellsey.rudder.util.Fmt.ago(java.time.Instant.ofEpochMilli(checked))}" else "Not checked yet") +
+                            if (os.isNotBlank()) " · Unraid $os" else "",
+                        color = Palette.Dim, fontSize = 12.sp
+                    )
+                }
+                Text(
+                    "Check now", color = Palette.OnAccent, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.glass(fill = Palette.Accent).press(enabled = st.busy == null) { check() }.padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+            }
+            error?.let { Hint(it) }
+        }
+
+        // ---- Containers
+        item {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionHeader("Containers", Modifier.weight(1f))
+                if (dueTemplates.size > 1) TextButton(onClick = {
+                    st.ask("Update ${dueTemplates.size} containers?", "Each one is pulled, recreated with the same settings and started again if it was running. Each stops for a moment while it's swapped over.") {
+                        updateContainers(dueTemplates)
+                    }
+                }) { Text("Update all", color = Palette.Accent, fontSize = 13.sp) }
+            }
+            if (containers != null && due.isEmpty()) Text("No container updates.", color = Palette.Dim, fontSize = 13.sp)
+        }
+        items(due, key = { "c" + it.name }) { c ->
+            ContainerRow(c) {
+                when {
+                    c.stack != null -> updateStack(c.stack)
+                    c.template -> updateContainers(listOf(c))
+                    else -> {}
+                }
+            }
+        }
+        if (rest.isNotEmpty()) item {
+            TextButton(onClick = { showCurrent = !showCurrent }) {
+                Text(
+                    (if (showCurrent) "Hide" else "Show") + " ${rest.size} other${if (rest.size == 1) "" else "s"}" +
+                        rest.count { it.status == "unknown" }.let { if (it > 0) " ($it not checked)" else "" },
+                    color = Palette.Dim, fontSize = 13.sp
+                )
+            }
+        }
+        if (showCurrent) items(rest, key = { "r" + it.name }) { c -> ContainerRow(c, null) }
+
+        // ---- Plugins
+        item {
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionHeader("Plugins", Modifier.weight(1f))
+                if (pluginsDue.size > 1) TextButton(onClick = { updatePlugins(pluginsDue) }) { Text("Update all", color = Palette.Accent, fontSize = 13.sp) }
+            }
+            if (plugins != null && pluginsDue.isEmpty()) Text(
+                if (checked > 0) "No plugin updates." else "Tap Check now to look for plugin updates.",
+                color = Palette.Dim, fontSize = 13.sp
+            )
+        }
+        items(pluginsDue, key = { "p" + it.file }) { p ->
+            Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass().padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(p.name, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${p.installed.ifBlank { "?" }} → ${p.latest}", color = Palette.Accent, fontSize = 12.sp)
+                }
+                TextButton(onClick = { updatePlugins(listOf(p)) }) { Text("Update", color = Palette.Accent) }
+            }
+        }
+        item {
+            Text(
+                "Unraid OS updates aren't covered here: use Tools > Update OS in Unraid's web UI.",
+                color = Palette.Faint, fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContainerRow(c: ContainerUpdate, onUpdate: (() -> Unit)?) {
+    Row(Modifier.padding(bottom = 6.dp).fillMaxWidth().glass().padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(when (c.status) { "update" -> Palette.Accent; "current" -> Palette.Green; else -> Palette.Faint }))
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(c.name, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(
+                    c.image,
+                    c.stack?.let { "stack: $it" },
+                    if (!c.running) "stopped" else null,
+                    when (c.status) { "update" -> "update available"; "current" -> "up to date"; else -> "not checked" },
+                ).joinToString(" · "),
+                color = Palette.Dim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
+            if (onUpdate != null && c.stack == null && !c.template)
+                Text("Not made from an Unraid template, so update it wherever you set it up.", color = Palette.Faint, fontSize = 11.sp)
+        }
+        if (onUpdate != null && (c.stack != null || c.template)) TextButton(onClick = onUpdate) { Text(if (c.stack != null) "Update stack" else "Update", color = Palette.Accent) }
+    }
+}
