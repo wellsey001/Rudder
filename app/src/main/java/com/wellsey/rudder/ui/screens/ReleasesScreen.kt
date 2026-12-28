@@ -136,6 +136,15 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
     val rejectedCount = all.count { it.rejected }
     val shown = remember(all, sort, showRejected) { all.filter { showRejected || !it.rejected }.sortedFor(sort) }
 
+    // When results arrive while you're watching, the ship hops for joy for a moment before they appear.
+    val loading = releases == null && error == null
+    var wasLoading by remember { mutableStateOf(false) }
+    var celebrate by remember { mutableStateOf(false) }
+    LaunchedEffect(loading) {
+        if (loading) wasLoading = true
+        else if (wasLoading && !releases.isNullOrEmpty()) { celebrate = true; kotlinx.coroutines.delay(1800); celebrate = false; wasLoading = false }
+    }
+
     GlassBackground(Modifier.blockTouches()) {
         LazyColumn(
             Modifier.fillMaxSize().statusBarsPadding(),
@@ -144,7 +153,8 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
             item {
                 IconButton(onClick = nav.back) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Palette.Text) }
                 ScreenTitle(r.title, r.subtitle)
-                if (releases == null && error == null) {
+                if (celebrate) com.wellsey.rudder.ui.components.HighSeasLoading(found = true)
+                else if (releases == null && error == null) {
                     com.wellsey.rudder.ui.components.HighSeasLoading()
                     Text(
                         if (elapsed < 20) "$app is asking each of your indexers. This usually takes under a minute."
@@ -171,7 +181,7 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
                         Pill("Let $app pick for me", false) { letAppPick() }
                     }
                 }
-                if (releases != null) {
+                if (releases != null && !celebrate) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                         items(ReleaseSort.entries) { s -> Pill(s.label, sort == s) { sort = s } }
                     }
@@ -192,7 +202,7 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
                     )
                 }
             }
-            items(shown, key = { it.guid + it.indexerId }) { rel ->
+            items(if (celebrate) emptyList() else shown, key = { it.guid + it.indexerId }) { rel ->
                 ReleaseRow(rel, rel.guid in grabbed) {
                     // Releases Sonarr/Radarr would skip still ask first, with the reasons; the rest go after a few seconds to Undo.
                     if (rel.rejected) confirm = rel

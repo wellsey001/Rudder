@@ -146,14 +146,18 @@ fun PirateFlag(modifier: Modifier = Modifier) {
 
 /** The loading state for release searches: "Searching the High Seas…". */
 @Composable
-fun HighSeasLoading(modifier: Modifier = Modifier) {
+fun HighSeasLoading(modifier: Modifier = Modifier, found: Boolean = false) {
+    val mood = rememberShipMood(found)
     val tr = rememberInfiniteTransition(label = "dots")
     val dot by tr.animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart), label = "dot")
     Column(modifier.fillMaxWidth().padding(top = 24.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        PirateFlag(Modifier.size(270.dp, 234.dp))
-        Row(Modifier.padding(top = 18.dp), verticalAlignment = Alignment.Bottom) {
-            Text("Searching the High Seas", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-            for (i in 0 until 3) {
+        PirateShip(Modifier.size(270.dp, 270.dp), mood)
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Bottom) {
+            Text(
+                when (mood) { ShipMood.Happy -> "Land ho!"; ShipMood.Sleepy -> "Still searching the High Seas"; else -> "Searching the High Seas" },
+                color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold
+            )
+            if (mood != ShipMood.Happy) for (i in 0 until 3) {
                 // Each dot brightens in turn.
                 val p = ((dot - i * 0.17f) % 1f + 1f) % 1f
                 val a = if (p < 0.4f) 0.2f + 0.8f * (p / 0.4f) else 1f - 0.8f * ((p - 0.4f) / 0.6f)
