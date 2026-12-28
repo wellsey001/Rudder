@@ -572,6 +572,40 @@ class ArrClient(private val s: ServiceConfig) {
         }
     }
 
+    /** A file already on disk for what's being searched (so a new download can replace it). */
+    data class ExistingFile(val id: Int, val name: String, val quality: String, val size: Long)
+
+    /** The files already downloaded for [query] (as used by [releases]): a film, an episode or a season. */
+    suspend fun existingFiles(query: String): List<ExistingFile> {
+        val q = query.split('&').associate { it.substringBefore('=') to (it.substringAfter('=').toIntOrNull() ?: -1) }
+        fun file(f: JSONObject) = ExistingFile(
+            f.optInt("id"), f.optString("relativePath").substringAfterLast('/').ifBlank { f.optString("path").substringAfterLast('/') },
+            f.optJSONObject("quality")?.optJSONObject("quality")?.optString("name").orEmpty(), f.optLong("size"),
+        )
+        return when {
+            q.containsKey("movieId") -> {
+                val a = JSONArray(call("GET", "/api/v3/moviefile?movieId=${q["movieId"]}"))
+                (0 until a.length()).map { file(a.getJSONObject(it)) }
+            }
+            q.containsKey("episodeId") -> {
+                val ep = JSONObject(call("GET", "/api/v3/episode/${q["episodeId"]}"))
+                val id = ep.optInt("episodeFileId")
+                if (!ep.optBoolean("hasFile") || id <= 0) emptyList() else listOf(file(JSONObject(call("GET", "/api/v3/episodefile/$id"))))
+            }
+            q.containsKey("seriesId") && q.containsKey("seasonNumber") -> {
+                val a = JSONArray(call("GET", "/api/v3/episodefile?seriesId=${q["seriesId"]}"))
+                (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optInt("seasonNumber") == q["seasonNumber"] }.map { file(it) }
+            }
+            else -> emptyList()
+        }
+    }
+
+    /** Deletes files found by [existingFiles] (Sonarr/Radarr's recycling bin keeps them, if you've set one up). */
+    suspend fun deleteExisting(query: String, files: List<ExistingFile>) {
+        val movie = query.contains("movieId=")
+        files.forEach { f -> call("DELETE", if (movie) "/api/v3/moviefile/${f.id}" else "/api/v3/episodefile/${f.id}") }
+    }
+
     /** Sends one release to the download client. */
     suspend fun grab(r: Release) {
         call("POST", "$api/release", JSONObject().put("guid", r.guid).put("indexerId", r.indexerId).toString(), timeoutMs = 60_000)

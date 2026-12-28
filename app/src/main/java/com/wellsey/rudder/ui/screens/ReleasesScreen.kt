@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -92,6 +97,22 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
     var showRejected by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Release?>(null) }
     var grabbed by remember { mutableStateOf(setOf<String>()) }
+    // What's already on disk, so a different version can replace it.
+    var existing by remember { mutableStateOf<List<com.wellsey.rudder.data.ArrClient.ExistingFile>>(emptyList()) }
+    var replacing by remember { mutableStateOf<Release?>(null) }
+    LaunchedEffect(r.serviceId, r.query) {
+        existing = runCatching { vm.client(r.serviceId)?.existingFiles(r.query) }.getOrNull().orEmpty()
+    }
+    fun send(rel: Release, delete: Boolean) {
+        vm.act(r.serviceId, { err ->
+            if (err == null) { grabbed = grabbed + rel.guid; if (delete) existing = emptyList() }
+            Toast.makeText(ctx, err ?: if (delete) "Old version deleted. The new one is downloading." else "Sent to your download client", Toast.LENGTH_SHORT).show()
+        }, refresh = delete) { c ->
+            c.grab(rel)
+            // Only delete once the new one has gone to the download client, so a failed grab never leaves you with nothing.
+            if (delete) c.deleteExisting(r.query, existing)
+        }
+    }
 
     // Starts the search, or picks up one still running (or finished in the last 20 minutes).
     LaunchedEffect(r) { vm.searchReleases(r.serviceId, r.query) }
@@ -160,6 +181,7 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
                 ReleaseRow(rel, rel.guid in grabbed) {
                     // Releases Sonarr/Radarr would skip still ask first, with the reasons; the rest go after a few seconds to Undo.
                     if (rel.rejected) confirm = rel
+                    else if (existing.isNotEmpty()) replacing = rel
                     else com.wellsey.rudder.ui.components.Undo.later("Downloading ${rel.title.take(40)}", emptySet(), done = { err ->
                         if (err == null) grabbed = grabbed + rel.guid
                         Toast.makeText(ctx, err ?: "Sent to your download client", Toast.LENGTH_SHORT).show()
@@ -181,11 +203,44 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
     confirm?.let { rel ->
         GrabDialog(rel, onDismiss = { confirm = null }) {
             confirm = null
-            vm.act(r.serviceId, { err ->
-                if (err == null) grabbed = grabbed + rel.guid
-                Toast.makeText(ctx, err ?: "Sent to your download client", Toast.LENGTH_SHORT).show()
-            }, refresh = false) { it.grab(rel) }
+            if (existing.isNotEmpty()) replacing = rel else send(rel, delete = false)
         }
+    }
+    replacing?.let { rel ->
+        AlertDialog(
+            onDismissRequest = { replacing = null },
+            title = { Text(if (existing.size == 1) "You already have this" else "You already have ${existing.size} of these") },
+            text = {
+                Column {
+                    Text("Replace what's on your drive with this version?", fontSize = 14.sp)
+                    Column(Modifier.padding(vertical = 10.dp).heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
+                        existing.forEach { f ->
+                            Text(
+                                listOf(f.quality, com.wellsey.rudder.util.Fmt.bytes(f.size)).filter { it.isNotBlank() }.joinToString(" · "),
+                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            Text(f.name, fontSize = 11.sp, color = Palette.Faint, maxLines = 2)
+                            Spacer(Modifier.height(6.dp))
+                        }
+                    }
+                    Text("New: ${rel.quality.ifBlank { "?" }} · ${com.wellsey.rudder.util.Fmt.bytes(rel.size)}", fontSize = 13.sp, color = Palette.Accent, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "\"Delete and download\" removes the old ${if (existing.size == 1) "file" else "files"} as soon as the new one is on its way, so the two never sit side by side." +
+                            " \"Keep until it's done\" leaves the old one until the new one arrives (if ${app} sees it as an upgrade it swaps them then).",
+                        fontSize = 12.sp, color = Palette.Dim, modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { replacing = null; send(rel, delete = true) }) { Text("Delete and download", color = Palette.Red) }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { replacing = null }) { Text("Cancel") }
+                    TextButton(onClick = { replacing = null; send(rel, delete = false) }) { Text("Keep until it's done") }
+                }
+            }
+        )
     }
 }
 
