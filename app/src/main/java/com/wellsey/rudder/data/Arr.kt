@@ -155,6 +155,8 @@ data class Release(
     val languages: String = "",
     /** Prowlarr wants the whole release back when grabbing. */
     val raw: String? = null,
+    /** Sonarr: the release is a whole season (a season pack), not one episode. */
+    val fullSeason: Boolean = false,
 )
 
 /** Talks to Sonarr or Radarr (both use the same v3 API style). */
@@ -566,6 +568,7 @@ class ArrClient(private val s: ServiceConfig) {
                     (0 until r.length()).map { i -> r.optJSONObject(i)?.optString("reason") ?: r.optString(i) }.filter { it.isNotBlank() }
                 } ?: emptyList(),
                 score = o.optInt("customFormatScore"),
+                fullSeason = o.optBoolean("fullSeason"),
                 languages = o.optJSONArray("languages")?.let { l -> (0 until l.length()).mapNotNull { l.optJSONObject(it)?.optString("name") } }
                     ?.filter { it.isNotBlank() }?.joinToString(", ").orEmpty(),
             )
@@ -573,14 +576,14 @@ class ArrClient(private val s: ServiceConfig) {
     }
 
     /** A file already on disk for what's being searched (so a new download can replace it). */
-    data class ExistingFile(val id: Int, val name: String, val quality: String, val size: Long)
+    data class ExistingFile(val id: Int, val name: String, val quality: String, val size: Long, val path: String = "")
 
     /** The files already downloaded for [query] (as used by [releases]): a film, an episode or a season. */
     suspend fun existingFiles(query: String): List<ExistingFile> {
         val q = query.split('&').associate { it.substringBefore('=') to (it.substringAfter('=').toIntOrNull() ?: -1) }
         fun file(f: JSONObject) = ExistingFile(
             f.optInt("id"), f.optString("relativePath").substringAfterLast('/').ifBlank { f.optString("path").substringAfterLast('/') },
-            f.optJSONObject("quality")?.optJSONObject("quality")?.optString("name").orEmpty(), f.optLong("size"),
+            f.optJSONObject("quality")?.optJSONObject("quality")?.optString("name").orEmpty(), f.optLong("size"), f.optString("path"),
         )
         return when {
             q.containsKey("movieId") -> {
@@ -598,6 +601,45 @@ class ArrClient(private val s: ServiceConfig) {
             }
             else -> emptyList()
         }
+    }
+
+    /** A file or folder seen through Sonarr/Radarr's own file browser. [fileId] is set when it's a file they track (so they can delete it). */
+    data class FsEntry(val name: String, val path: String, val dir: Boolean, val size: Long, val fileId: Int?)
+
+    /** Every file Sonarr (this show) or Radarr (the whole library) tracks, by path, so browsed files can be matched up. */
+    suspend fun trackedFiles(query: String): Map<String, Int> {
+        val q = query.split('&').associate { it.substringBefore('=') to (it.substringAfter('=').toIntOrNull() ?: -1) }
+        val out = mutableMapOf<String, Int>()
+        if (q.containsKey("movieId")) {
+            val a = JSONArray(call("GET", "/api/v3/movie", timeoutMs = 60_000))
+            for (i in 0 until a.length()) a.getJSONObject(i).optJSONObject("movieFile")?.let { f -> out[f.optString("path")] = f.optInt("id") }
+        } else {
+            val series = q["seriesId"]?.takeIf { it > 0 }
+                ?: q["episodeId"]?.let { JSONObject(call("GET", "/api/v3/episode/$it")).optInt("seriesId") }
+                ?: return out
+            val a = JSONArray(call("GET", "/api/v3/episodefile?seriesId=$series"))
+            for (i in 0 until a.length()) a.getJSONObject(i).let { f -> out[f.optString("path")] = f.optInt("id") }
+        }
+        return out
+    }
+
+    /** What's in a folder, as Sonarr/Radarr see it (their paths, which may differ from Unraid's). Returns the parent folder too. */
+    suspend fun browse(path: String, tracked: Map<String, Int>): Pair<String?, List<FsEntry>> {
+        val enc = java.net.URLEncoder.encode(path, "UTF-8")
+        val o = JSONObject(call("GET", "$api/filesystem?path=$enc&includeFiles=true&allowFoldersWithoutTrailingSlashes=true", timeoutMs = 30_000))
+        val list = mutableListOf<FsEntry>()
+        o.optJSONArray("directories")?.let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { d -> list += FsEntry(d.optString("name"), d.optString("path").trimEnd('/', '\\'), true, 0, null) } }
+        o.optJSONArray("files")?.let { a ->
+            for (i in 0 until a.length()) a.getJSONObject(i).let { f -> val p = f.optString("path"); list += FsEntry(f.optString("name"), p, false, f.optLong("size"), tracked[p]) }
+        }
+        val parent = o.optString("parent").takeIf { it.isNotBlank() && it != "null" }?.trimEnd('/', '\\')?.ifBlank { "/" }
+        return parent to list.sortedWith(compareBy({ !it.dir }, { it.name.lowercase() }))
+    }
+
+    /** Deletes tracked files by id (episode files for Sonarr, film files for Radarr). */
+    suspend fun deleteFileIds(query: String, ids: Collection<Int>) {
+        val movie = query.contains("movieId=")
+        ids.forEach { id -> call("DELETE", if (movie) "/api/v3/moviefile/$id" else "/api/v3/episodefile/$id") }
     }
 
     /** Deletes files found by [existingFiles] (Sonarr/Radarr's recycling bin keeps them, if you've set one up). */

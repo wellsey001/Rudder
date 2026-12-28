@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -103,14 +105,20 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
     LaunchedEffect(r.serviceId, r.query) {
         existing = runCatching { vm.client(r.serviceId)?.existingFiles(r.query) }.getOrNull().orEmpty()
     }
-    fun send(rel: Release, delete: Boolean) {
+    var picking by remember { mutableStateOf<Release?>(null) }
+    fun send(rel: Release, deleteIds: Set<Int> = emptySet()) {
+        val delete = deleteIds.isNotEmpty()
         vm.act(r.serviceId, { err ->
-            if (err == null) { grabbed = grabbed + rel.guid; if (delete) existing = emptyList() }
-            Toast.makeText(ctx, err ?: if (delete) "Old version deleted. The new one is downloading." else "Sent to your download client", Toast.LENGTH_SHORT).show()
+            if (err == null) { grabbed = grabbed + rel.guid; if (delete) existing = existing.filter { it.id !in deleteIds } }
+            Toast.makeText(
+                ctx,
+                err ?: if (delete) "Deleted ${deleteIds.size} file${if (deleteIds.size == 1) "" else "s"}. The new one is downloading." else "Sent to your download client",
+                Toast.LENGTH_SHORT
+            ).show()
         }, refresh = delete) { c ->
             c.grab(rel)
             // Only delete once the new one has gone to the download client, so a failed grab never leaves you with nothing.
-            if (delete) c.deleteExisting(r.query, existing)
+            if (delete) c.deleteFileIds(r.query, deleteIds)
         }
     }
 
@@ -203,7 +211,7 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
     confirm?.let { rel ->
         GrabDialog(rel, onDismiss = { confirm = null }) {
             confirm = null
-            if (existing.isNotEmpty()) replacing = rel else send(rel, delete = false)
+            if (existing.isNotEmpty()) replacing = rel else send(rel)
         }
     }
     replacing?.let { rel ->
@@ -225,22 +233,29 @@ fun ReleasesScreen(vm: RudderViewModel, r: Route.Releases, nav: Nav) {
                     }
                     Text("New: ${rel.quality.ifBlank { "?" }} · ${com.wellsey.rudder.util.Fmt.bytes(rel.size)}", fontSize = 13.sp, color = Palette.Accent, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "\"Delete and download\" removes the old ${if (existing.size == 1) "file" else "files"} as soon as the new one is on its way, so the two never sit side by side." +
+                        "\"Delete and download\" lets you tick which files in the folder to remove (you can browse to other folders too). They go as soon as the new one is on its way." +
                             " \"Keep until it's done\" leaves the old one until the new one arrives (if ${app} sees it as an upgrade it swaps them then).",
                         fontSize = 12.sp, color = Palette.Dim, modifier = Modifier.padding(top = 8.dp)
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { replacing = null; send(rel, delete = true) }) { Text("Delete and download", color = Palette.Red) }
+                TextButton(onClick = { replacing = null; picking = rel }) { Text("Delete and download…", color = Palette.Red) }
             },
             dismissButton = {
                 Row {
                     TextButton(onClick = { replacing = null }) { Text("Cancel") }
-                    TextButton(onClick = { replacing = null; send(rel, delete = false) }) { Text("Keep until it's done") }
+                    TextButton(onClick = { replacing = null; send(rel) }) { Text("Keep until it's done") }
                 }
             }
         )
+    }
+    picking?.let { rel ->
+        DeletePicker(
+            vm, r.serviceId, r.query, rel, existing,
+            onCancel = { picking = null },
+            onKeep = { picking = null; send(rel) },
+        ) { ids -> picking = null; send(rel, ids) }
     }
 }
 
@@ -299,4 +314,143 @@ private fun ageText(hours: Double): String? = when {
     hours < 48 -> "${hours.toInt()}h old"
     hours < 24 * 60 -> "${(hours / 24).toInt()}d old"
     else -> "${(hours / 24 / 30).toInt()}mo old"
+}
+
+
+/**
+ * Pick which files to delete before the new download: starts in the folder of what you already have, with those ticked
+ * (or the whole season's episodes for a season pack). Browse up and into other folders. Only files Sonarr/Radarr track can
+ * be deleted, as that's how Rudder asks them to remove files.
+ */
+@Composable
+private fun DeletePicker(
+    vm: RudderViewModel, serviceId: String, query: String, rel: Release,
+    existing: List<com.wellsey.rudder.data.ArrClient.ExistingFile>,
+    onCancel: () -> Unit, onKeep: () -> Unit, onDelete: (Set<Int>) -> Unit,
+) {
+    val start = existing.firstOrNull()?.path?.let { p -> p.substring(0, maxOf(p.lastIndexOf('/'), p.lastIndexOf('\\')).coerceAtLeast(1)) } ?: "/"
+    var at by remember { mutableStateOf(start) }
+    var parent by remember { mutableStateOf<String?>(null) }
+    var entries by remember { mutableStateOf<List<com.wellsey.rudder.data.ArrClient.FsEntry>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var tracked by remember { mutableStateOf<Map<String, Int>?>(null) }
+    var chosen by remember { mutableStateOf(existing.map { it.id }.toSet()) }
+    // Remember names and sizes of ticked files, so the button can say what will go even after browsing away.
+    var info by remember { mutableStateOf(existing.associate { it.id to (it.name to it.size) }) }
+    var preselected by remember { mutableStateOf(false) }
+    val app = com.wellsey.rudder.data.ServiceStore.get(serviceId)?.type?.label ?: "Sonarr"
+
+    LaunchedEffect(at) {
+        entries = null; error = null
+        val c = vm.client(serviceId) ?: return@LaunchedEffect
+        try {
+            val t = tracked ?: c.trackedFiles(query).also { tracked = it }
+            val (p, list) = c.browse(at, t)
+            parent = p; entries = list
+            // A season pack replaces the whole season: tick every episode in this folder the first time round.
+            if (!preselected) {
+                preselected = true
+                if (rel.fullSeason) {
+                    val ids = list.filter { it.fileId != null }
+                    chosen = chosen + ids.mapNotNull { it.fileId }
+                    info = info + ids.associate { it.fileId!! to (it.name to it.size) }
+                }
+            }
+        } catch (e: Exception) { error = com.wellsey.rudder.data.Http.friendly(e); entries = emptyList() }
+    }
+
+    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        com.wellsey.rudder.ui.components.GlassBackground {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    com.wellsey.rudder.ui.components.IconButton(onClick = onCancel) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Close, "Cancel", tint = Palette.Text)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Choose what to delete", color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Text(
+                            (if (rel.fullSeason) "Season pack" else "New") + ": ${rel.quality.ifBlank { "?" }} · ${com.wellsey.rudder.util.Fmt.bytes(rel.size)}",
+                            color = Palette.Accent, fontSize = 12.sp, maxLines = 1
+                        )
+                    }
+                }
+                // Where we are, with a way up.
+                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.glass(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                            .press(enabled = parent != null) { parent?.let { at = it } }.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ArrowUpward, null, tint = if (parent != null) Palette.Text else Palette.Faint, modifier = Modifier.size(16.dp))
+                        Text(" Up a folder", color = if (parent != null) Palette.Text else Palette.Faint, fontSize = 12.sp)
+                    }
+                    if (at != start) Text(
+                        "Back to start", color = Palette.Accent, fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 10.dp).press { at = start }.padding(6.dp)
+                    )
+                }
+                Text(at, color = Palette.Dim, fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(bottom = 6.dp))
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
+                    item {
+                        error?.let { Text(it, color = Palette.Red, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp)) }
+                        if (entries == null) androidx.compose.material3.CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp), color = Palette.Accent, strokeWidth = 2.5.dp)
+                        if (entries?.isEmpty() == true && error == null) Text("Nothing in here.", color = Palette.Dim, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+                    }
+                    items(entries.orEmpty(), key = { it.path }) { e ->
+                        val id = e.fileId
+                        val on = id != null && id in chosen
+                        Row(
+                            Modifier.padding(bottom = 6.dp).fillMaxWidth()
+                                .glass(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                                .press(enabled = e.dir || id != null) {
+                                    if (e.dir) at = e.path
+                                    else if (id != null) {
+                                        chosen = if (on) chosen - id else chosen + id
+                                        info = info + (id to (e.name to e.size))
+                                    }
+                                }.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.Icon(
+                                when { e.dir -> androidx.compose.material.icons.Icons.Rounded.Folder; on -> androidx.compose.material.icons.Icons.Rounded.CheckCircle; id != null -> androidx.compose.material.icons.Icons.Rounded.RadioButtonUnchecked; else -> androidx.compose.material.icons.Icons.Rounded.Description },
+                                null,
+                                tint = when { e.dir -> Palette.Accent; on -> Palette.Red; id != null -> Palette.Dim; else -> Palette.Faint },
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(e.name, color = if (e.dir || id != null) Palette.Text else Palette.Faint, fontSize = 13.sp, maxLines = 2)
+                                if (!e.dir) Text(
+                                    com.wellsey.rudder.util.Fmt.bytes(e.size) + if (id == null) " · not tracked by $app, so it can't be deleted from here" else "",
+                                    color = Palette.Faint, fontSize = 11.sp
+                                )
+                            }
+                            if (e.dir) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.ChevronRight, null, tint = Palette.Faint)
+                        }
+                    }
+                }
+                val total = chosen.sumOf { info[it]?.second ?: 0L }
+                Column(Modifier.padding(vertical = 10.dp)) {
+                    Text(
+                        if (chosen.isEmpty()) "Nothing ticked" else "${chosen.size} file${if (chosen.size == 1) "" else "s"} ticked · ${com.wellsey.rudder.util.Fmt.bytes(total)}" +
+                            if (chosen.any { c -> entries.orEmpty().none { it.fileId == c } }) " (some in other folders)" else "",
+                        color = Palette.Dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Download only", color = Palette.Text, fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.weight(1f).glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).press(onClick = onKeep).padding(14.dp)
+                        )
+                        Text(
+                            if (chosen.isEmpty()) "Tick files to delete" else "Delete ${chosen.size} & download", color = if (chosen.isEmpty()) Palette.Faint else androidx.compose.ui.graphics.Color.White,
+                            fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.weight(1.3f)
+                                .glass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp), fill = if (chosen.isEmpty()) Palette.Wash else Palette.Red)
+                                .press(enabled = chosen.isNotEmpty()) { onDelete(chosen) }.padding(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
