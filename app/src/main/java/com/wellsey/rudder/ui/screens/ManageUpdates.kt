@@ -79,6 +79,8 @@ fun ManageUpdates(st: ManageState) {
             plugins = ServerUpdates.plugins()
             if (os.isBlank()) os = ServerUpdates.os()
             error = null
+            ManageStats.updates = containers.orEmpty().count { it.hasUpdate && (it.template || it.stack != null) } + plugins.orEmpty().count { it.hasUpdate }
+            ManageStats.save(ctx)
         } catch (e: Throwable) { error = Http.friendly(e) }
     }
     fun check() = st.run("Checking for updates… (this can take a minute)") {

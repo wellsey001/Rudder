@@ -49,11 +49,11 @@ import com.wellsey.rudder.ui.components.press
 import com.wellsey.rudder.util.Fmt
 import org.json.JSONObject
 
-private fun unraid(): UnraidClient? = ServiceStore.services.value.firstOrNull { it.type == ServiceType.UNRAID }?.let { UnraidClient(it) }
+internal fun unraidClient(): UnraidClient? = ServiceStore.services.value.firstOrNull { it.type == ServiceType.UNRAID }?.let { UnraidClient(it) }
 
 data class ShareInfo(val name: String, val comment: String, val freeKb: Long, val usedKb: Long, val cache: String, val include: String)
 
-private suspend fun loadShares(u: UnraidClient): List<ShareInfo> {
+internal suspend fun loadShares(u: UnraidClient): List<ShareInfo> {
     val d = runCatching { u.gql("query { shares { name comment free used cache include } }") }
         .getOrElse { u.gql("query { shares { name free used } }") }
     val a = d.optJSONArray("shares") ?: return emptyList()
@@ -74,7 +74,7 @@ fun ManageShares(vm: RudderViewModel, st: ManageState) {
     var error by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
-    val u = remember { unraid() }
+    val u = remember { unraidClient() }
     val sshOk = remember(st.sshVersion) { Ssh.configured(ctx) }
     LaunchedEffect(st.reload) {
         if (u == null) return@LaunchedEffect
@@ -128,7 +128,7 @@ fun ManageShares(vm: RudderViewModel, st: ManageState) {
                 }
             }
         }
-        if (!sshOk) item { Hint("Set up SSH (top right) to browse shares, make new ones and open their settings.") }
+        if (!sshOk) item { Hint("Set up SSH (Tools > SSH login) to browse shares, make new ones and open their settings.") }
     }
     if (naming) AlertDialog(
         onDismissRequest = { naming = false },
@@ -157,7 +157,7 @@ private data class Vm(val id: String, val name: String, val state: String)
 @Composable
 fun ManageTools(vm: RudderViewModel, st: ManageState) {
     val ctx = LocalContext.current
-    val u = remember { unraid() }
+    val u = remember { unraidClient() }
     val overview by vm.unraid.collectAsState()
     val sshOk = remember(st.sshVersion) { Ssh.configured(ctx) }
     var notes by remember { mutableStateOf<List<Note>?>(null) }
@@ -178,6 +178,7 @@ fun ManageTools(vm: RudderViewModel, st: ManageState) {
             val o = a!!.getJSONObject(i)
             Note(o.optString("id"), o.optString("title"), o.optString("subject"), o.optString("description"), o.optString("importance"), o.optString("timestamp"))
         }
+        ManageStats.notes = notes.orEmpty().size; ManageStats.save(ctx)
     }
     suspend fun loadVms() {
         val c = u ?: return
@@ -289,10 +290,22 @@ fun ManageTools(vm: RudderViewModel, st: ManageState) {
                 }
             }
         }
+        // ---- SSH login
+        item {
+            SectionHeader("SSH login")
+            val c = remember(st.sshVersion) { com.wellsey.rudder.data.SshStore.load(ctx) }
+            Row(Modifier.fillMaxWidth().glass().press { st.setup = true }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (c?.ready == true) "${c.user}@${c.host}" else "Not set up", color = Palette.Text, fontWeight = FontWeight.SemiBold)
+                    Text("Used for files, compose, updates and these tools", color = Palette.Dim, fontSize = 12.sp)
+                }
+                Text(if (c?.ready == true) "Change" else "Set up", color = Palette.Accent, fontSize = 13.sp)
+            }
+        }
         // ---- SSH tools
         item {
             SectionHeader("Tools")
-            if (!sshOk) Hint("Set up SSH (top right) for logs, plugins, commands and config files.")
+            if (!sshOk) Hint("Set up SSH (Tools > SSH login) for logs, plugins, commands and config files.")
             else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pill("System log", false) { sh("System log", "tail -n 300 /var/log/syslog") }
                 Pill("Disk space", false) { sh("Disk space", "df -h /boot /mnt/user /mnt/cache 2>/dev/null; echo; df -h | grep -E '/mnt/(disk|cache|pool)' ") }

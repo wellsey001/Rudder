@@ -36,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -91,6 +93,8 @@ class ManageState(val scope: CoroutineScope, private val ctxToast: (String) -> U
     /** Bumped to make the current page reload. */
     var reload by mutableStateOf(0)
     var sshVersion by mutableStateOf(0)
+    /** Shows the SSH login page. */
+    var setup by mutableStateOf(false)
 
     fun toast(s: String) = ctxToast(s)
 
@@ -115,12 +119,11 @@ fun ManageScreen(vm: RudderViewModel, nav: Nav, start: String) {
     val st = remember { ManageState(scope) { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }.also { it.tab = start } }
     val clip = LocalClipboardManager.current
     val ssh = remember(st.sshVersion) { SshStore.load(ctx) }
-    var setup by remember { mutableStateOf(false) }
 
     BackHandler {
         when {
             st.editing != null -> st.editing = null
-            setup -> setup = false
+            st.setup -> st.setup = false
             st.tab == "Files" && st.filesPath.count { it == '/' } > 1 && st.filesPath != "/mnt/user" -> st.filesPath = st.filesPath.substringBeforeLast('/').ifBlank { "/" }
             else -> nav.back()
         }
@@ -131,12 +134,27 @@ fun ManageScreen(vm: RudderViewModel, nav: Nav, start: String) {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { nav.back() }) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Palette.Text) }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { setup = true }) { Text(if (ssh?.ready == true) "SSH: ${ssh.user}@${ssh.host}" else "Set up SSH", color = Palette.Accent, fontSize = 13.sp) }
+                    Text(
+                        when (st.tab) { "Files" -> "Files"; "Compose" -> "Compose stacks"; "Updates" -> "Updates"; "Shares" -> "Shares"; else -> "Tools" },
+                        color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold
+                    )
                 }
-                Text("Manage server", color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Row(Modifier.padding(top = 10.dp, bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Files", "Compose", "Updates", "Shares", "Tools").forEach { t -> Pill(t, st.tab == t) { st.tab = t } }
+                // One slim tab bar.
+                Row(
+                    Modifier.padding(top = 6.dp, bottom = 10.dp).fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .background(androidx.compose.ui.graphics.Color(0x33000000)).padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    listOf("Files", "Compose", "Updates", "Shares", "Tools").forEach { t ->
+                        val on = st.tab == t
+                        Text(
+                            t, color = if (on) Palette.OnAccent else Palette.Dim, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1,
+                            modifier = Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(11.dp))
+                                .background(if (on) Palette.Accent else androidx.compose.ui.graphics.Color.Transparent)
+                                .press { st.tab = t }.padding(vertical = 8.dp)
+                        )
+                    }
                 }
                 st.busy?.let { b ->
                     Row(Modifier.padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -157,7 +175,7 @@ fun ManageScreen(vm: RudderViewModel, nav: Nav, start: String) {
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "Set up SSH", color = Palette.OnAccent, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.glass(fill = Palette.Accent).press { setup = true }.padding(horizontal = 18.dp, vertical = 12.dp)
+                            modifier = Modifier.glass(fill = Palette.Accent).press { st.setup = true }.padding(horizontal = 18.dp, vertical = 12.dp)
                         )
                     }
                 } else when (st.tab) {
@@ -172,7 +190,7 @@ fun ManageScreen(vm: RudderViewModel, nav: Nav, start: String) {
 
         st.overlay?.invoke()
         st.editing?.let { e -> EditorPage(e, st) { st.editing = null } }
-        if (setup) SshSetup(ssh, onDone = { setup = false; st.sshVersion++; st.reload++ })
+        if (st.setup) SshSetup(ssh, onDone = { st.setup = false; st.sshVersion++; st.reload++ })
     }
 
     st.output?.let { (title, text) ->

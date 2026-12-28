@@ -80,6 +80,7 @@ fun ManageCompose(st: ManageState) {
             try {
                 if (plugin == null) plugin = Compose.installed()
                 stacks = Compose.stacks(); error = null
+                ManageStats.stacks = stacks.orEmpty().size; ManageStats.stacksUp = stacks.orEmpty().count { it.running }; ManageStats.save(ctx)
             } catch (e: Throwable) { error = Http.friendly(e); stacks = emptyList() }
         }
     }

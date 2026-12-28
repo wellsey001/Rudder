@@ -62,42 +62,9 @@ fun ServerHub(vm: RudderViewModel, nav: Nav) {
                 }
             }
         }
-        if (services.any { it.type == ServiceType.SONARR || it.type == ServiceType.RADARR }) item {
-            androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-                androidx.compose.foundation.layout.Row(
-                    Modifier.press { nav.open(Route.FreeSpace) }.fillMaxWidth().glass().padding(16.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                ) {
-                    androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-                        Text("Free up space", color = Palette.Text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        Text("Watched films and shows, the biggest items, copies kept twice", color = Palette.Dim, fontSize = 13.sp)
-                    }
-                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.CleaningServices, null, tint = Palette.Accent)
-                }
-            }
-        }
-        if (services.any { it.type == ServiceType.UNRAID }) item {
-            androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-                androidx.compose.foundation.layout.Row(
-                    Modifier.press { nav.open(Route.Manage()) }.fillMaxWidth().glass().padding(16.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                ) {
-                    androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-                        Text("Manage server", color = Palette.Text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        Text("Files, compose stacks, updates, shares, array, VMs, plugins and settings", color = Palette.Dim, fontSize = 13.sp)
-                    }
-                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.FolderOpen, null, tint = Palette.Accent)
-                }
-                androidx.compose.foundation.layout.Row(
-                    Modifier.padding(top = 8.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf("Files", "Compose", "Updates", "Shares", "Tools").forEach { t ->
-                        com.wellsey.rudder.ui.components.Pill(t, false) { nav.open(Route.Manage(t)) }
-                    }
-                }
-            }
-        }
+        val hasArr = services.any { it.type == ServiceType.SONARR || it.type == ServiceType.RADARR }
+        val hasUnraid = services.any { it.type == ServiceType.UNRAID }
+        if (hasArr || hasUnraid) item { ManageTiles(vm, nav, hasUnraid, hasArr) }
         groups.forEach { (title, list) ->
             item {
                 androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 20.dp)) { SectionHeader(title) }
