@@ -1,5 +1,15 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.ui.layout.layoutId
+
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Dns
+import com.wellsey.rudder.ui.components.SearchField
+
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.Search
@@ -106,7 +116,10 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
     val accent by Looks.accent.collectAsState()
 
     var alerts by remember { mutableStateOf(RequestAlerts.enabled(ctx)) }
-    var stab by remember { mutableStateOf(SettingsTab.last) }
+    // No group chosen: the landing page with search and the list of groups
+    var stab by remember { mutableStateOf<STab?>(null) }
+    var find by remember { mutableStateOf("") }
+    androidx.activity.compose.BackHandler(enabled = stab != null) { stab = null }
     val hasSeerr = services.any { it.type == ServiceType.SEERR }
 
     GlassBackground(Modifier.blockTouches()) {
@@ -115,57 +128,57 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 48.dp)
     ) {
         item {
-            IconButton(onClick = nav.back) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Palette.Text) }
-            ScreenTitle("Settings")
-            // Settings is split into tabs so each part stays short.
-            Row(Modifier.padding(bottom = 6.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                STab.entries.forEach { t -> Pill(t.label, stab == t) { stab = t; SettingsTab.last = t } }
+            IconButton(onClick = { if (stab != null) stab = null else nav.back() }) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Palette.Text) }
+            val open = stab
+            if (open == null) {
+                ScreenTitle("Settings")
+                SearchField(find, { find = it }, "Search settings")
+            } else {
+                ScreenTitle(open.label)
+                Text(open.blurb, color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
             }
-            Text(stab.blurb, color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        if (stab == null) item {
+            val q = find.trim().lowercase()
+            val shown = if (q.isEmpty()) STab.entries.map { it to null }
+                else STab.entries.mapNotNull { t -> t.finds.firstOrNull { it.lowercase().contains(q) }?.let { t to it } ?: if (t.label.lowercase().contains(q)) t to null else null }
+            val online = services.count { status[it.id]?.online == true }
+            if (shown.isEmpty()) Text("Nothing matches \"$find\".", color = Palette.Dim, modifier = Modifier.padding(top = 16.dp))
+            else com.wellsey.rudder.ui.components.Group(Modifier.padding(top = 16.dp)) {
+                shown.forEach { (t, hit) ->
+                    com.wellsey.rudder.ui.components.ListRow(
+                        t.label,
+                        hit?.let { "Has: $it" } ?: if (t == STab.Services && services.isNotEmpty()) "${services.size} services · $online online" else t.blurb,
+                        icon = t.icon, tint = t.tint,
+                    ) { stab = t; SettingsTab.last = t; find = "" }
+                }
+            }
         }
         if (stab == STab.Services) item { SectionHeader("Services") }
-        if (stab == STab.Services) items(services, key = { it.id }) { s ->
-            val st = status[s.id]
-            val line = when {
-                !s.type.ready -> "Saved · support coming in a later update"
-                st == null -> "Checking…"
-                st.online -> "${s.type.label} ${st.version} · ${if (routes[s.id]?.home == false) "using away address" else "using home address"}"
-                else -> st.error ?: "Offline"
-            }
-            Row(
-                Modifier.press { nav.open(Route.EditService(s.id)) }.fillMaxWidth().padding(bottom = 8.dp).glass().padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ServiceBadge(s.type)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(s.name, color = Palette.Text, fontWeight = FontWeight.SemiBold)
-                    Text(line, color = if (st?.online == false) Palette.Red else Palette.Dim, fontSize = 13.sp, maxLines = 2)
+        // Your services in one card, then adding and finding them in another
+        if (stab == STab.Services && services.isNotEmpty()) item {
+            com.wellsey.rudder.ui.components.Group {
+                services.forEach { s ->
+                    val st = status[s.id]
+                    val line = when {
+                        !s.type.ready -> "Saved · support coming in a later update"
+                        st == null -> "Checking…"
+                        st.online -> "${s.type.label} ${st.version} · ${if (routes[s.id]?.home == false) "using away address" else "using home address"}"
+                        else -> st.error ?: "Offline"
+                    }
+                    com.wellsey.rudder.ui.components.ListRow(
+                        s.name, line, leading = { ServiceBadge(s.type, 36.dp) },
+                        subtitleColour = if (st?.online == false) Palette.Red else Palette.Dim,
+                    ) { nav.open(Route.EditService(s.id)) }
                 }
-                Icon(Icons.Rounded.ChevronRight, null, tint = Palette.Faint)
             }
         }
         if (stab == STab.Services) item {
-            Row(
-                Modifier.press { nav.open(Route.EditService(null)) }.fillMaxWidth().glass().padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Add, null, tint = Palette.Accent)
-                Spacer(Modifier.width(10.dp))
-                Text("Add a service", color = Palette.Accent, fontWeight = FontWeight.SemiBold)
-            }
-            if (services.any { it.type == ServiceType.UNRAID }) {
-                Row(
-                    Modifier.padding(top = 8.dp).press { finding = true }.fillMaxWidth().glass().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Search, null, tint = Palette.Accent)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Find services on Unraid", color = Palette.Accent, fontWeight = FontWeight.SemiBold)
-                        Text("Fills in names and addresses from your containers", color = Palette.Dim, fontSize = 13.sp)
-                    }
-                }
+            com.wellsey.rudder.ui.components.Group(Modifier.padding(top = 12.dp)) {
+                com.wellsey.rudder.ui.components.ListRow("Add a service", icon = Icons.Rounded.Add) { nav.open(Route.EditService(null)) }
+                if (services.any { it.type == ServiceType.UNRAID }) com.wellsey.rudder.ui.components.ListRow(
+                    "Find services on Unraid", "Fills in names and addresses from your containers", icon = Icons.Rounded.Search
+                ) { finding = true }
             }
         }
 
@@ -202,7 +215,8 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
             val hasQbit = services.any { it.type == ServiceType.QBITTORRENT }
             var ready by remember { mutableStateOf(DownloadAlerts.readyEnabled(ctx)) }
             var torrent by remember { mutableStateOf(DownloadAlerts.torrentEnabled(ctx)) }
-            Column(Modifier.padding(top = 10.dp)) {
+            // All of a page's switches in one card, split by lines
+            com.wellsey.rudder.ui.components.Group(Modifier.padding(top = 10.dp)) {
                 if (stab == STab.Alerts) {
                 ToggleRow(
                     "Ready to watch",
@@ -262,7 +276,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                     dead = it
                     com.wellsey.rudder.notify.DeadDownloads.setEnabled(ctx, it)
                 }
-                if (dead && hasTorrent) Row(Modifier.padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (dead && hasTorrent) Row(Modifier.layoutId(com.wellsey.rudder.ui.components.ATTACHED).padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("After", color = Palette.Dim, fontSize = 13.sp)
                     listOf(1, 2, 3, 7).forEach { d ->
                         Pill(if (d == 1) "1 day" else "$d days", deadDays == d) { deadDays = d; com.wellsey.rudder.notify.DeadDownloads.setDays(ctx, d) }
@@ -300,7 +314,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                     daily = it
                     com.wellsey.rudder.notify.DailySummary.setEnabled(ctx, it)
                 }
-                if (daily) Row(Modifier.padding(top = 6.dp, start = 4.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (daily) Row(Modifier.layoutId(com.wellsey.rudder.ui.components.ATTACHED).padding(start = 16.dp, end = 16.dp, bottom = 12.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Around", color = Palette.Dim, fontSize = 13.sp)
                     listOf(17, 18, 19, 20, 21, 22).forEach { h ->
                         Pill("${if (h > 12) h - 12 else h}pm", dailyHour == h) {
@@ -309,7 +323,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                         }
                     }
                 }
-                if (daily) TextButton(onClick = {
+                if (daily) TextButton(modifier = Modifier.layoutId(com.wellsey.rudder.ui.components.ATTACHED).padding(start = 6.dp), onClick = {
                     dailyScope.launch { runCatching { com.wellsey.rudder.notify.DailySummary.send(ctx) } }
                 }) { Text("Send one now") }
                 }
@@ -754,7 +768,7 @@ private fun LockCard() {
     val on by AppLock.enabled.collectAsState()
     val after by AppLock.after.collectAsState()
     var buzz by remember { mutableStateOf(com.wellsey.rudder.ui.components.Buzz.enabled) }
-    Column {
+    com.wellsey.rudder.ui.components.Group {
         ToggleRow("Vibration", "A little buzz when you tap, toggle or something finishes (a double buzz if it fails)", buzz, true) { want ->
             com.wellsey.rudder.ui.components.Buzz.enabled = want
             buzz = want
@@ -769,7 +783,7 @@ private fun LockCard() {
             activity?.let { a -> AppLock.setEnabled(a, want) { err -> if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show() } }
         }
         if (on) {
-            Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass().padding(16.dp)) {
+            Column(Modifier.layoutId(com.wellsey.rudder.ui.components.ATTACHED).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
                 Text("Lock again when Rudder has been in the background", color = Palette.Dim, fontSize = 13.sp)
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppLock.After.entries.forEach { a -> Pill(a.label, after == a) { AppLock.setAfter(a) } }
@@ -1104,13 +1118,18 @@ private fun TidySettings(nav: Nav, hasArr: Boolean, hasServer: Boolean, hasSeerr
 
 
 /** Settings' tabs. */
-enum class STab(val label: String, val blurb: String) {
-    Services("Services", "Your apps, their addresses and keys"),
-    Alerts("Alerts", "What Rudder tells you about"),
-    Automation("Automation", "What Rudder sorts out for you in the background"),
-    Look("Look & lock", "Colours, and locking the app"),
-    Themes("Themes", "Change the whole look. Sensible or silly"),
-    About("About", "Backups, updates and problem reports"),
+enum class STab(val label: String, val blurb: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val tint: Color, val finds: List<String>) {
+    Services("Services", "Your apps, their addresses and keys", Icons.Rounded.Dns, Color(0xFF38BDF8),
+        listOf("Add a service", "Address", "API key", "Sonarr", "Radarr", "Seerr", "qBittorrent", "Jellyfin", "Unraid", "Find services on Unraid", "Home and away address")),
+    Alerts("Alerts", "What Rudder tells you about", Icons.Rounded.Notifications, Color(0xFFFB7185),
+        listOf("Notifications", "New Seerr requests", "Ready to watch", "Downloads that need a hand", "Server problems", "Someone starts watching", "Evening summary")),
+    Automation("Automation", "What Rudder sorts out for you in the background", Icons.Rounded.AutoMode, Color(0xFF34C759),
+        listOf("Fix stuck imports for me", "Swap out dead downloads", "Tidy up", "Delete watched films", "Delete watched shows", "Never delete favourites")),
+    Look("Look & lock", "Colours, and locking the app", Icons.Rounded.ColorLens, Color(0xFFA78BFA),
+        listOf("Mode", "Dark", "Light", "Colour", "Tab bar", "Opening animation", "Lock", "Fingerprint", "Vibration", "Tablet layout", "Keep the screen on", "Dim at night")),
+    Themes("Themes", "Change the whole look. Sensible or silly", Icons.Rounded.AutoAwesome, Color(0xFFFBBF24), listOf("Themes", "Skins", "Silly")),
+    About("About", "Backups, updates and problem reports", Icons.Rounded.Info, Color(0xFF94A3B8),
+        listOf("Backup", "Restore", "Check for updates", "Version", "Something's not right?", "Report a problem")),
 }
 
 /** Remembers the last Settings tab while the app's open. */

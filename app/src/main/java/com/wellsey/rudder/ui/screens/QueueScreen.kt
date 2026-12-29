@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -62,6 +63,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
     var fixAll by remember { mutableStateOf(false) }
     var quickQ by remember { mutableStateOf<QueueItem?>(null) }
     val nav = LocalNav.current
+    val library by vm.library.collectAsState()
 
     /** Removes items after a few seconds (Undo in between). With [block], they're blocklisted so Sonarr/Radarr search again. */
     fun removeLater(items: List<QueueItem>, block: Boolean) {
@@ -103,15 +105,25 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
         item {
             header()
             val stuck = queue.filter { it.stuck || it.problem != null }
-            if (stuck.size > 1) {
-                Row(Modifier.padding(bottom = 10.dp)) {
-                    SmallAction(Icons.Rounded.Warning, "Fix ${stuck.size} stuck: skip them and find others") { fixAll = true }
-                }
+            // One line saying how things stand, then the tools
+            if (queue.isNotEmpty()) {
+                val left = queue.sumOf { it.sizeLeft }
+                Text(
+                    listOfNotNull(
+                        "${queue.size} in the queue",
+                        if (left > 0) "${Fmt.bytes(left)} to go" else null,
+                        if (stuck.isNotEmpty()) "${stuck.size} ${if (stuck.size == 1) "needs" else "need"} a hand" else null,
+                    ).joinToString(" · "),
+                    color = if (stuck.isEmpty()) Palette.Dim else Palette.Amber, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp)
+                )
             }
-            if (queue.isNotEmpty()) Text("Swipe left to remove, right to skip that release and find another.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
-            Row(Modifier.padding(bottom = 12.dp)) {
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (stuck.size > 1) SmallAction(Icons.Rounded.Warning, "Fix ${stuck.size} stuck") { fixAll = true }
                 SmallAction(Icons.Rounded.HealthAndSafety, "Check my import setup") { nav?.open(Route.ImportCheck) }
             }
+            if (queue.isNotEmpty()) Text("Swipe left to remove, right to skip that release and find another. Press and hold for more.", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
             if (queue.isEmpty()) MascotEmpty(com.wellsey.rudder.data.ServiceType.QBITTORRENT, com.wellsey.rudder.ui.theme.Say.nothingDownloading() ?: "Nothing downloading", "When Sonarr, Radarr or Lidarr start downloading something, you'll see its progress here.")
         }
         items(queue, key = { it.serviceId + it.id }) { q ->
@@ -121,25 +133,35 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
                 rightIcon = Icons.Rounded.Block,
                 modifier = Modifier.padding(bottom = 10.dp),
             ) {
-            Column(Modifier.fillMaxWidth().pressLong(onLongClick = { quickQ = q }) {}.glass().padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
+            Column(Modifier.fillMaxWidth().pressLong(onLongClick = { quickQ = q }) {}.glass().padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
+                val m = library.firstOrNull { it.serviceId == q.serviceId && it.id == q.mediaId }
                 Row(verticalAlignment = Alignment.Top) {
+                    com.wellsey.rudder.ui.components.Poster(m?.poster, Modifier.width(44.dp).height(66.dp), corner = 8.dp)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(q.title, color = Palette.Text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(q.title, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(q.detail, color = Palette.Dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val (word, tint) = when {
+                            q.problem != null || q.stuck -> "Needs a hand" to Palette.Amber
+                            q.importing -> "Importing" to Palette.Accent
+                            q.progress >= 1f -> "Downloaded" to Palette.Green
+                            q.status.equals("paused", true) -> "Paused" to Palette.Dim
+                            q.status.equals("queued", true) || q.status.equals("delay", true) -> "Waiting" to Palette.Dim
+                            else -> "Downloading" to Palette.Accent
+                        }
+                        com.wellsey.rudder.ui.components.Chip(word, tint, Modifier.padding(top = 6.dp))
                     }
                     IconButton(onClick = { removing = q }) { Icon(Icons.Rounded.Close, "Remove", tint = Palette.Faint) }
                 }
-                Column(Modifier.padding(end = 10.dp)) {
-                    Spacer(Modifier.height(4.dp))
+                Column(Modifier.padding(end = 10.dp, top = 10.dp)) {
                     Progress(q.progress, colour = if (q.problem != null) Palette.Amber else Palette.Accent)
                     Row(Modifier.padding(top = 6.dp)) {
                         Text(
-                            "${(q.progress * 100).toInt()}% · ${Fmt.bytes(q.size - q.sizeLeft)} of ${Fmt.bytes(q.size)}",
-                            color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.weight(1f)
+                            "${(q.progress * 100).toInt()}% · ${Fmt.bytes(q.size - q.sizeLeft)} of ${Fmt.bytes(q.size)}" + if (q.client.isNotBlank()) " · ${q.client}" else "",
+                            color = Palette.Faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                         )
-                        Text(Fmt.timeLeft(q.timeLeft).ifBlank { q.status.replaceFirstChar { it.uppercase() } }, color = Palette.Faint, fontSize = 12.sp)
+                        Text(Fmt.timeLeft(q.timeLeft).ifBlank { plainStatus(q.status) }, color = Palette.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    if (q.client.isNotBlank()) Text("via ${q.client}", color = Palette.Faint, fontSize = 12.sp)
                     // What's wrong, in plain words, with the fixes that suit it.
                     val appName = when (q.kind) { com.wellsey.rudder.data.Kind.TV -> "Sonarr"; com.wellsey.rudder.data.Kind.MUSIC -> "Lidarr"; com.wellsey.rudder.data.Kind.MOVIE -> "Radarr" }
                     com.wellsey.rudder.data.ImportDoctor.diagnose(q, appName)?.let { d ->
@@ -289,6 +311,7 @@ private fun FixImportDialog(vm: RudderViewModel, q: QueueItem, onClose: () -> Un
         dismissButton = {
             Row {
                 val nav = LocalNav.current
+    val library by vm.library.collectAsState()
                 if (q.kind != com.wellsey.rudder.data.Kind.MUSIC && !files.isNullOrEmpty() && nav != null) TextButton(onClick = {
                     onClose()
                     nav.open(Route.ManualImport(q.serviceId, q.downloadId, q.title))
@@ -297,4 +320,24 @@ private fun FixImportDialog(vm: RudderViewModel, q: QueueItem, onClose: () -> Un
             }
         }
     )
+}
+
+
+/** Sonarr and Radarr's status words ("importPending", "downloadClientUnavailable") in plain English. */
+internal fun plainStatus(s: String): String = when (s.lowercase()) {
+    "importpending" -> "Waiting to import"
+    "importing" -> "Importing"
+    "imported" -> "Imported"
+    "failedpending" -> "Failed, waiting"
+    "failed" -> "Failed"
+    "ignored" -> "Ignored"
+    "downloading" -> "Downloading"
+    "completed" -> "Downloaded"
+    "paused" -> "Paused"
+    "queued" -> "Queued"
+    "delay" -> "Delayed"
+    "downloadclientunavailable" -> "Download app offline"
+    "warning" -> "Needs a look"
+    "" -> ""
+    else -> s.replace(Regex("([a-z])([A-Z])"), "$1 $2").lowercase().replaceFirstChar { it.uppercase() }
 }
