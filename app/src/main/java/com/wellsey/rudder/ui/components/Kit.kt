@@ -104,7 +104,7 @@ private fun Divided(line: Color, content: @Composable () -> Unit) {
         val attached = measurables.map { it.layoutId == ATTACHED }
         // Gaps left over from before rows were grouped (Spacers) are dropped: the lines do that job now.
         val gap = 14.dp.roundToPx()
-        val keep = placeables.indices.filter { placeables[it].height > 0 && (attached[it] || placeables[it].height > gap || placeables[it].width > gap * 3) }
+        val keep = placeables.indices.filter { placeables[it].height > 0 && (attached[it] || placeables[it].height > gap) }
         val width = c.maxWidth
         var y = 0
         tops.clear()
