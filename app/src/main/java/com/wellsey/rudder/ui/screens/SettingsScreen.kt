@@ -155,48 +155,30 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
             }
         }
         if (stab == STab.Services) item { SectionHeader("Services") }
-        if (stab == STab.Services) items(services, key = { it.id }) { s ->
-            val st = status[s.id]
-            val line = when {
-                !s.type.ready -> "Saved · support coming in a later update"
-                st == null -> "Checking…"
-                st.online -> "${s.type.label} ${st.version} · ${if (routes[s.id]?.home == false) "using away address" else "using home address"}"
-                else -> st.error ?: "Offline"
-            }
-            Row(
-                Modifier.press { nav.open(Route.EditService(s.id)) }.fillMaxWidth().padding(bottom = 8.dp).glass().padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ServiceBadge(s.type)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(s.name, color = Palette.Text, fontWeight = FontWeight.SemiBold)
-                    Text(line, color = if (st?.online == false) Palette.Red else Palette.Dim, fontSize = 13.sp, maxLines = 2)
+        // Your services in one card, then adding and finding them in another
+        if (stab == STab.Services && services.isNotEmpty()) item {
+            com.wellsey.rudder.ui.components.Group {
+                services.forEach { s ->
+                    val st = status[s.id]
+                    val line = when {
+                        !s.type.ready -> "Saved · support coming in a later update"
+                        st == null -> "Checking…"
+                        st.online -> "${s.type.label} ${st.version} · ${if (routes[s.id]?.home == false) "using away address" else "using home address"}"
+                        else -> st.error ?: "Offline"
+                    }
+                    com.wellsey.rudder.ui.components.ListRow(
+                        s.name, line, leading = { ServiceBadge(s.type, 36.dp) },
+                        subtitleColour = if (st?.online == false) Palette.Red else Palette.Dim,
+                    ) { nav.open(Route.EditService(s.id)) }
                 }
-                Icon(Icons.Rounded.ChevronRight, null, tint = Palette.Faint)
             }
         }
         if (stab == STab.Services) item {
-            Row(
-                Modifier.press { nav.open(Route.EditService(null)) }.fillMaxWidth().glass().padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Rounded.Add, null, tint = Palette.Accent)
-                Spacer(Modifier.width(10.dp))
-                Text("Add a service", color = Palette.Accent, fontWeight = FontWeight.SemiBold)
-            }
-            if (services.any { it.type == ServiceType.UNRAID }) {
-                Row(
-                    Modifier.padding(top = 8.dp).press { finding = true }.fillMaxWidth().glass().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Rounded.Search, null, tint = Palette.Accent)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Find services on Unraid", color = Palette.Accent, fontWeight = FontWeight.SemiBold)
-                        Text("Fills in names and addresses from your containers", color = Palette.Dim, fontSize = 13.sp)
-                    }
-                }
+            com.wellsey.rudder.ui.components.Group(Modifier.padding(top = 12.dp)) {
+                com.wellsey.rudder.ui.components.ListRow("Add a service", icon = Icons.Rounded.Add) { nav.open(Route.EditService(null)) }
+                if (services.any { it.type == ServiceType.UNRAID }) com.wellsey.rudder.ui.components.ListRow(
+                    "Find services on Unraid", "Fills in names and addresses from your containers", icon = Icons.Rounded.Search
+                ) { finding = true }
             }
         }
 
@@ -786,7 +768,7 @@ private fun LockCard() {
     val on by AppLock.enabled.collectAsState()
     val after by AppLock.after.collectAsState()
     var buzz by remember { mutableStateOf(com.wellsey.rudder.ui.components.Buzz.enabled) }
-    Column {
+    com.wellsey.rudder.ui.components.Group {
         ToggleRow("Vibration", "A little buzz when you tap, toggle or something finishes (a double buzz if it fails)", buzz, true) { want ->
             com.wellsey.rudder.ui.components.Buzz.enabled = want
             buzz = want
@@ -801,7 +783,7 @@ private fun LockCard() {
             activity?.let { a -> AppLock.setEnabled(a, want) { err -> if (err != null) Toast.makeText(ctx, err, Toast.LENGTH_SHORT).show() } }
         }
         if (on) {
-            Column(Modifier.padding(top = 10.dp).fillMaxWidth().glass().padding(16.dp)) {
+            Column(Modifier.layoutId(com.wellsey.rudder.ui.components.ATTACHED).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
                 Text("Lock again when Rudder has been in the background", color = Palette.Dim, fontSize = 13.sp)
                 FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppLock.After.entries.forEach { a -> Pill(a.label, after == a) { AppLock.setAfter(a) } }
