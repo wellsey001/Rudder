@@ -160,7 +160,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
                             "${(q.progress * 100).toInt()}% · ${Fmt.bytes(q.size - q.sizeLeft)} of ${Fmt.bytes(q.size)}" + if (q.client.isNotBlank()) " · ${q.client}" else "",
                             color = Palette.Faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                         )
-                        Text(Fmt.timeLeft(q.timeLeft).ifBlank { q.status.replaceFirstChar { it.uppercase() } }, color = Palette.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(Fmt.timeLeft(q.timeLeft).ifBlank { plainStatus(q.status) }, color = Palette.Dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                     // What's wrong, in plain words, with the fixes that suit it.
                     val appName = when (q.kind) { com.wellsey.rudder.data.Kind.TV -> "Sonarr"; com.wellsey.rudder.data.Kind.MUSIC -> "Lidarr"; com.wellsey.rudder.data.Kind.MOVIE -> "Radarr" }
@@ -320,4 +320,24 @@ private fun FixImportDialog(vm: RudderViewModel, q: QueueItem, onClose: () -> Un
             }
         }
     )
+}
+
+
+/** Sonarr and Radarr's status words ("importPending", "downloadClientUnavailable") in plain English. */
+internal fun plainStatus(s: String): String = when (s.lowercase()) {
+    "importpending" -> "Waiting to import"
+    "importing" -> "Importing"
+    "imported" -> "Imported"
+    "failedpending" -> "Failed, waiting"
+    "failed" -> "Failed"
+    "ignored" -> "Ignored"
+    "downloading" -> "Downloading"
+    "completed" -> "Downloaded"
+    "paused" -> "Paused"
+    "queued" -> "Queued"
+    "delay" -> "Delayed"
+    "downloadclientunavailable" -> "Download app offline"
+    "warning" -> "Needs a look"
+    "" -> ""
+    else -> s.replace(Regex("([a-z])([A-Z])"), "$1 $2").lowercase().replaceFirstChar { it.uppercase() }
 }

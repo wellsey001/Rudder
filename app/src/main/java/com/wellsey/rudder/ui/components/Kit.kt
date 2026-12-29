@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -100,16 +101,23 @@ private fun Divided(line: Color, content: @Composable () -> Unit) {
     ) { measurables, c ->
         val loose = c.copy(minHeight = 0)
         val placeables = measurables.map { it.measure(loose) }
+        val attached = measurables.map { it.layoutId == ATTACHED }
+        // Gaps left over from before rows were grouped (Spacers) are dropped: the lines do that job now.
+        val gap = 14.dp.roundToPx()
+        val keep = placeables.indices.filter { placeables[it].height > 0 && (attached[it] || placeables[it].height > gap || placeables[it].width > gap * 3) }
         val width = c.maxWidth
         var y = 0
         tops.clear()
-        placeables.forEach { p -> if (p.height > 0) { if (y > 0) tops += y.toFloat(); y += p.height } }
+        keep.forEach { i -> if (y > 0 && !attached[i]) tops += y.toFloat(); y += placeables[i].height }
         layout(width, y) {
             var at = 0
-            placeables.forEach { p -> if (p.height > 0) { p.place(0, at); at += p.height } }
+            keep.forEach { i -> placeables[i].place(0, at); at += placeables[i].height }
         }
     }
 }
+
+/** Put on something in a [Group] that belongs to the row above it (its options), so no line is drawn between them. */
+const val ATTACHED = "attached"
 
 /** A row in a list: an icon, a title, a line under it, and something on the right (a switch, a value, an arrow). */
 @Composable
@@ -167,6 +175,22 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, sub: S
         }
         Text(value, color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         if (!sub.isNullOrBlank()) Text(sub, color = Palette.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A small tile: a number and a word under it. Four fit across a phone. */
+@Composable
+fun MiniTile(value: String, label: String, icon: ImageVector, modifier: Modifier = Modifier, tint: Color = Palette.Accent, alert: Boolean = false, onClick: () -> Unit) {
+    Column(
+        modifier.press(onClick = onClick).glass(RoundedCornerShape(16.dp)).padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = if (alert) Palette.Amber else tint, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(value, color = if (alert) Palette.Amber else Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+        Text(label, color = Palette.Dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

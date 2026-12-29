@@ -7,6 +7,7 @@ import com.wellsey.rudder.ui.components.SectionTitle
 import com.wellsey.rudder.ui.components.Shelf
 import com.wellsey.rudder.ui.components.ShelfItem
 import com.wellsey.rudder.ui.components.StatTile
+import com.wellsey.rudder.ui.components.MiniTile
 import com.wellsey.rudder.ui.components.TileRow
 import com.wellsey.rudder.ui.components.Pill
 import androidx.compose.material.icons.rounded.Dns
@@ -168,39 +169,20 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                     val up = checked.count { status[it.id]?.online == true }
                     val down = checked.count { status[it.id]?.online == false }
                     val active = torrents.count { it.group == "Downloading" }
-                    val nextUp = week.firstOrNull { it.date.isAfter(Instant.now()) }
-                    Column(Modifier.padding(horizontal = Gap.page).padding(top = 14.dp)) {
-                        TileRow {
-                            StatTile(
-                                "Services", if (status.isEmpty()) "Checking" else "$up of ${checked.size}", Modifier.weight(1f),
-                                sub = when { status.isEmpty() -> null; down == 0 -> "All online"; down == 1 -> "1 can't be reached"; else -> "$down can't be reached" },
-                                icon = Icons.Rounded.Dns, tint = if (down == 0) Palette.Green else Palette.Amber
-                            ) { nav.menu() }
-                            StatTile(
-                                "Downloading", "${downloading.size.coerceAtLeast(active)}", Modifier.weight(1f),
-                                sub = transfer?.takeIf { it.dlSpeed > 0 }?.let { Fmt.speed(it.dlSpeed) } ?: if (downloading.isEmpty() && active == 0) "Nothing right now" else "In the queue",
-                                icon = Icons.Rounded.Download
-                            ) { DownloadsPick.view.value = if (downloading.isEmpty() && active > 0) "torrents" else "queue"; nav.tab(Tab.Downloads) }
+                    // Four small tiles in one row: how things are at a glance
+                    Row(Modifier.padding(horizontal = Gap.page).padding(top = 12.dp, bottom = 4.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MiniTile(
+                            if (status.isEmpty()) "…" else "$up/${checked.size}", "Online", Icons.Rounded.Dns, Modifier.weight(1f),
+                            tint = Palette.Green, alert = down > 0
+                        ) { nav.menu() }
+                        MiniTile("${downloading.size.coerceAtLeast(active)}", "Downloads", Icons.Rounded.Download, Modifier.weight(1f)) {
+                            DownloadsPick.view.value = if (downloading.isEmpty() && active > 0) "torrents" else "queue"; nav.tab(Tab.Downloads)
                         }
-                        TileRow {
-                            if (hasSeerr) StatTile(
-                                "Requests", "${pending.size}", Modifier.weight(1f), sub = if (pending.isEmpty()) "None waiting" else "Waiting for you",
-                                icon = Icons.Rounded.Inbox, tint = if (pending.isEmpty()) Palette.Accent else Palette.Amber
-                            ) { nav.tab(destination(ServiceType.SEERR)) }
-                            else StatTile(
-                                "Library", "${library.size}", Modifier.weight(1f),
-                                sub = listOfNotNull(
-                                    library.count { it.kind == Kind.TV }.takeIf { hasTv }?.let { "$it shows" },
-                                    library.count { it.kind == Kind.MOVIE }.takeIf { hasFilms }?.let { "$it films" }
-                                ).joinToString(" · "),
-                                icon = Icons.Rounded.VideoLibrary
-                            ) { nav.tab(if (hasTv) Tab.Shows else Tab.Films) }
-                            StatTile(
-                                "Coming up", if (week.isEmpty()) "None" else "${week.size}", Modifier.weight(1f),
-                                sub = nextUp?.let { "${Fmt.localDate(it.date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.UK)} · ${it.title}" } ?: "This week",
-                                icon = Icons.Rounded.CalendarMonth
-                            ) { nav.tab(Tab.Calendar) }
+                        if (hasSeerr) MiniTile("${pending.size}", "Requests", Icons.Rounded.Inbox, Modifier.weight(1f), alert = pending.isNotEmpty()) {
+                            nav.tab(destination(ServiceType.SEERR))
                         }
+                        else MiniTile("${library.size}", "Library", Icons.Rounded.VideoLibrary, Modifier.weight(1f)) { nav.tab(if (hasTv) Tab.Shows else Tab.Films) }
+                        MiniTile("${week.size}", "This week", Icons.Rounded.CalendarMonth, Modifier.weight(1f)) { nav.tab(Tab.Calendar) }
                     }
                 }
 

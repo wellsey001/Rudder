@@ -1,5 +1,7 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.ui.layout.layoutId
+
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.AutoMode
@@ -231,7 +233,8 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
             val hasQbit = services.any { it.type == ServiceType.QBITTORRENT }
             var ready by remember { mutableStateOf(DownloadAlerts.readyEnabled(ctx)) }
             var torrent by remember { mutableStateOf(DownloadAlerts.torrentEnabled(ctx)) }
-            Column(Modifier.padding(top = 10.dp)) {
+            // All of a page's switches in one card, split by lines
+            com.wellsey.rudder.ui.components.Group(Modifier.padding(top = 10.dp)) {
                 if (stab == STab.Alerts) {
                 ToggleRow(
                     "Ready to watch",
@@ -291,7 +294,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                     dead = it
                     com.wellsey.rudder.notify.DeadDownloads.setEnabled(ctx, it)
                 }
-                if (dead && hasTorrent) Row(Modifier.padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (dead && hasTorrent) Row(Modifier.layoutId(com.wellsey.rudder.ui.components.ATTACHED).padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("After", color = Palette.Dim, fontSize = 13.sp)
                     listOf(1, 2, 3, 7).forEach { d ->
                         Pill(if (d == 1) "1 day" else "$d days", deadDays == d) { deadDays = d; com.wellsey.rudder.notify.DeadDownloads.setDays(ctx, d) }
@@ -329,7 +332,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                     daily = it
                     com.wellsey.rudder.notify.DailySummary.setEnabled(ctx, it)
                 }
-                if (daily) Row(Modifier.padding(top = 6.dp, start = 4.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (daily) Row(Modifier.layoutId(com.wellsey.rudder.ui.components.ATTACHED).padding(start = 16.dp, end = 16.dp, bottom = 12.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Around", color = Palette.Dim, fontSize = 13.sp)
                     listOf(17, 18, 19, 20, 21, 22).forEach { h ->
                         Pill("${if (h > 12) h - 12 else h}pm", dailyHour == h) {
@@ -338,7 +341,7 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
                         }
                     }
                 }
-                if (daily) TextButton(onClick = {
+                if (daily) TextButton(modifier = Modifier.layoutId(com.wellsey.rudder.ui.components.ATTACHED).padding(start = 6.dp), onClick = {
                     dailyScope.launch { runCatching { com.wellsey.rudder.notify.DailySummary.send(ctx) } }
                 }) { Text("Send one now") }
                 }
