@@ -1,5 +1,13 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Dns
+import com.wellsey.rudder.ui.components.SearchField
+
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.Search
@@ -106,7 +114,10 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
     val accent by Looks.accent.collectAsState()
 
     var alerts by remember { mutableStateOf(RequestAlerts.enabled(ctx)) }
-    var stab by remember { mutableStateOf(SettingsTab.last) }
+    // No group chosen: the landing page with search and the list of groups
+    var stab by remember { mutableStateOf<STab?>(null) }
+    var find by remember { mutableStateOf("") }
+    androidx.activity.compose.BackHandler(enabled = stab != null) { stab = null }
     val hasSeerr = services.any { it.type == ServiceType.SEERR }
 
     GlassBackground(Modifier.blockTouches()) {
@@ -115,13 +126,31 @@ fun SettingsScreen(vm: RudderViewModel, nav: Nav) {
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 48.dp)
     ) {
         item {
-            IconButton(onClick = nav.back) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Palette.Text) }
-            ScreenTitle("Settings")
-            // Settings is split into tabs so each part stays short.
-            Row(Modifier.padding(bottom = 6.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                STab.entries.forEach { t -> Pill(t.label, stab == t) { stab = t; SettingsTab.last = t } }
+            IconButton(onClick = { if (stab != null) stab = null else nav.back() }) { Icon(Icons.Rounded.ArrowBack, "Back", tint = Palette.Text) }
+            val open = stab
+            if (open == null) {
+                ScreenTitle("Settings")
+                SearchField(find, { find = it }, "Search settings")
+            } else {
+                ScreenTitle(open.label)
+                Text(open.blurb, color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
             }
-            Text(stab.blurb, color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        if (stab == null) item {
+            val q = find.trim().lowercase()
+            val shown = if (q.isEmpty()) STab.entries.map { it to null }
+                else STab.entries.mapNotNull { t -> t.finds.firstOrNull { it.lowercase().contains(q) }?.let { t to it } ?: if (t.label.lowercase().contains(q)) t to null else null }
+            val online = services.count { status[it.id]?.online == true }
+            if (shown.isEmpty()) Text("Nothing matches \"$find\".", color = Palette.Dim, modifier = Modifier.padding(top = 16.dp))
+            else com.wellsey.rudder.ui.components.Group(Modifier.padding(top = 16.dp)) {
+                shown.forEach { (t, hit) ->
+                    com.wellsey.rudder.ui.components.ListRow(
+                        t.label,
+                        hit?.let { "Has: $it" } ?: if (t == STab.Services && services.isNotEmpty()) "${services.size} services · $online online" else t.blurb,
+                        icon = t.icon, tint = t.tint,
+                    ) { stab = t; SettingsTab.last = t; find = "" }
+                }
+            }
         }
         if (stab == STab.Services) item { SectionHeader("Services") }
         if (stab == STab.Services) items(services, key = { it.id }) { s ->
@@ -1104,13 +1133,18 @@ private fun TidySettings(nav: Nav, hasArr: Boolean, hasServer: Boolean, hasSeerr
 
 
 /** Settings' tabs. */
-enum class STab(val label: String, val blurb: String) {
-    Services("Services", "Your apps, their addresses and keys"),
-    Alerts("Alerts", "What Rudder tells you about"),
-    Automation("Automation", "What Rudder sorts out for you in the background"),
-    Look("Look & lock", "Colours, and locking the app"),
-    Themes("Themes", "Change the whole look. Sensible or silly"),
-    About("About", "Backups, updates and problem reports"),
+enum class STab(val label: String, val blurb: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val tint: Color, val finds: List<String>) {
+    Services("Services", "Your apps, their addresses and keys", Icons.Rounded.Dns, Color(0xFF38BDF8),
+        listOf("Add a service", "Address", "API key", "Sonarr", "Radarr", "Seerr", "qBittorrent", "Jellyfin", "Unraid", "Find services on Unraid", "Home and away address")),
+    Alerts("Alerts", "What Rudder tells you about", Icons.Rounded.Notifications, Color(0xFFFB7185),
+        listOf("Notifications", "New Seerr requests", "Ready to watch", "Downloads that need a hand", "Server problems", "Someone starts watching", "Evening summary")),
+    Automation("Automation", "What Rudder sorts out for you in the background", Icons.Rounded.AutoMode, Color(0xFF34C759),
+        listOf("Fix stuck imports for me", "Swap out dead downloads", "Tidy up", "Delete watched films", "Delete watched shows", "Never delete favourites")),
+    Look("Look & lock", "Colours, and locking the app", Icons.Rounded.ColorLens, Color(0xFFA78BFA),
+        listOf("Mode", "Dark", "Light", "Colour", "Tab bar", "Opening animation", "Lock", "Fingerprint", "Vibration", "Tablet layout", "Keep the screen on", "Dim at night")),
+    Themes("Themes", "Change the whole look. Sensible or silly", Icons.Rounded.AutoAwesome, Color(0xFFFBBF24), listOf("Themes", "Skins", "Silly")),
+    About("About", "Backups, updates and problem reports", Icons.Rounded.Info, Color(0xFF94A3B8),
+        listOf("Backup", "Restore", "Check for updates", "Version", "Something's not right?", "Report a problem")),
 }
 
 /** Remembers the last Settings tab while the app's open. */

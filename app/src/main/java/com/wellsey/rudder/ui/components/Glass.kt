@@ -93,8 +93,10 @@ object Palette {
 }
 
 @Composable
-fun Modifier.glass(shape: Shape = RoundedCornerShape(22.dp), fill: Color = LocalRudder.current.card): Modifier {
+fun Modifier.glass(shape: Shape = RoundedCornerShape(20.dp), fill: Color = LocalRudder.current.card): Modifier {
     val t = LocalRudder.current
+    // Inside a Group the group is the card, so plain rows don't draw another one.
+    if (LocalInGroup.current && fill == t.card) return this
     val sh = if (t.square) androidx.compose.ui.graphics.RectangleShape else shape
     return this.clip(sh).background(fill)
         .border(t.borderW, Brush.verticalGradient(listOf(t.edgeTop, t.edgeBottom)), sh)
@@ -169,9 +171,9 @@ fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Mo
     Column(modifier.padding(top = 8.dp, bottom = 12.dp)) {
         SectionBack()
         val search = LocalOpenSearch.current
-        if (search == null) Text(title, color = Palette.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        if (search == null) Text(title, color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
         else Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = Palette.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(title, color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, modifier = Modifier.weight(1f))
             IconButton(onClick = search) { Icon(androidx.compose.material.icons.Icons.Rounded.Search, "Search everything", tint = Palette.Text) }
         }
         if (subtitle != null) Text(subtitle, color = Palette.Dim, fontSize = 15.sp)
@@ -187,10 +189,9 @@ fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Mo
 
 @Composable
 fun SectionHeader(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(), color = Palette.Faint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.2.sp, modifier = modifier.padding(top = 22.dp, bottom = 10.dp)
-    )
+    // One style for every section title in the app, in plain sentence case.
+    val words = if (text.length > 3 && text == text.uppercase()) text.lowercase().replaceFirstChar { it.uppercase() } else text
+    Text(words, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = modifier.padding(top = 24.dp, bottom = 10.dp))
 }
 
 @Composable

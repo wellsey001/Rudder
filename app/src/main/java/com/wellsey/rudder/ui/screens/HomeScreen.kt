@@ -1,5 +1,20 @@
 package com.wellsey.rudder.ui.screens
 
+import com.wellsey.rudder.ui.components.Banner
+import com.wellsey.rudder.ui.components.Gap
+import com.wellsey.rudder.ui.components.ListRow
+import com.wellsey.rudder.ui.components.SectionTitle
+import com.wellsey.rudder.ui.components.Shelf
+import com.wellsey.rudder.ui.components.ShelfItem
+import com.wellsey.rudder.ui.components.StatTile
+import com.wellsey.rudder.ui.components.TileRow
+import com.wellsey.rudder.ui.components.Pill
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.CalendarMonth
+
 import com.wellsey.rudder.ui.components.press
 import com.wellsey.rudder.ui.components.pressLong
 import androidx.compose.foundation.background
@@ -130,205 +145,132 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                     return@LazyColumn
                 }
 
-                if (pending.isNotEmpty()) {
-                    item {
-                        Row(
-                            Modifier.press { nav.tab(destination(ServiceType.SEERR)) }.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                .background(Palette.Accent.copy(alpha = 0.14f)).border(1.dp, Palette.Accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(Palette.Accent))
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                com.wellsey.rudder.ui.theme.Say.requests(pending.size) ?: "${pending.size} ${if (pending.size == 1) "request" else "requests"} waiting for you",
-                                color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f)
-                            )
-                            Text("Review", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        }
-                    }
-                }
-
+                // Anything that needs you, at the top, all in the same style
                 val stuck = queue.count { it.stuck }
-                if (stuck > 0) {
-                    item {
-                        Row(
-                            Modifier.press { DownloadsPick.view.value = "queue"; nav.tab(Tab.Downloads) }.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Mascot(ServiceType.SONARR, 34.dp)
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                com.wellsey.rudder.ui.theme.Say.stuck(stuck) ?: "$stuck ${if (stuck == 1) "download needs" else "downloads need"} a hand",
-                                color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f)
-                            )
-                            Text("Fix", color = Palette.Amber, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        }
+                if (pending.isNotEmpty() || stuck > 0 || update != null) item {
+                    Column(Modifier.padding(horizontal = Gap.page).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (pending.isNotEmpty()) Banner(
+                            com.wellsey.rudder.ui.theme.Say.requests(pending.size) ?: "${pending.size} ${if (pending.size == 1) "request" else "requests"} waiting for you",
+                            "Review", Palette.Accent
+                        ) { nav.tab(destination(ServiceType.SEERR)) }
+                        if (stuck > 0) Banner(
+                            com.wellsey.rudder.ui.theme.Say.stuck(stuck) ?: "$stuck ${if (stuck == 1) "download needs" else "downloads need"} a hand",
+                            "Fix", Palette.Amber, leading = { Mascot(ServiceType.SONARR, 28.dp) }
+                        ) { DownloadsPick.view.value = "queue"; nav.tab(Tab.Downloads) }
+                        update?.let { u -> Banner("Rudder ${u.version} is ready to install", "Update", Palette.Accent) { nav.open(Route.Settings) } }
                     }
                 }
 
-                update?.let { u ->
-                    item {
-                        Row(
-                            Modifier.press { nav.open(Route.Settings) }.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 13.dp)
-                        ) {
-                            Text("Rudder ${u.version} is ready to install", color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                            Text("Update", color = Palette.Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                // The dashboard: four numbers that say how things are
+                item {
+                    val status by vm.status.collectAsState()
+                    val checked = services.filter { it.type.ready }
+                    val up = checked.count { status[it.id]?.online == true }
+                    val down = checked.count { status[it.id]?.online == false }
+                    val active = torrents.count { it.group == "Downloading" }
+                    val nextUp = week.firstOrNull { it.date.isAfter(Instant.now()) }
+                    Column(Modifier.padding(horizontal = Gap.page).padding(top = 14.dp)) {
+                        TileRow {
+                            StatTile(
+                                "Services", if (status.isEmpty()) "Checking" else "$up of ${checked.size}", Modifier.weight(1f),
+                                sub = when { status.isEmpty() -> null; down == 0 -> "All online"; down == 1 -> "1 can't be reached"; else -> "$down can't be reached" },
+                                icon = Icons.Rounded.Dns, tint = if (down == 0) Palette.Green else Palette.Amber
+                            ) { nav.menu() }
+                            StatTile(
+                                "Downloading", "${downloading.size.coerceAtLeast(active)}", Modifier.weight(1f),
+                                sub = transfer?.takeIf { it.dlSpeed > 0 }?.let { Fmt.speed(it.dlSpeed) } ?: if (downloading.isEmpty() && active == 0) "Nothing right now" else "In the queue",
+                                icon = Icons.Rounded.Download
+                            ) { DownloadsPick.view.value = if (downloading.isEmpty() && active > 0) "torrents" else "queue"; nav.tab(Tab.Downloads) }
+                        }
+                        TileRow {
+                            if (hasSeerr) StatTile(
+                                "Requests", "${pending.size}", Modifier.weight(1f), sub = if (pending.isEmpty()) "None waiting" else "Waiting for you",
+                                icon = Icons.Rounded.Inbox, tint = if (pending.isEmpty()) Palette.Accent else Palette.Amber
+                            ) { nav.tab(destination(ServiceType.SEERR)) }
+                            else StatTile(
+                                "Library", "${library.size}", Modifier.weight(1f),
+                                sub = listOfNotNull(
+                                    library.count { it.kind == Kind.TV }.takeIf { hasTv }?.let { "$it shows" },
+                                    library.count { it.kind == Kind.MOVIE }.takeIf { hasFilms }?.let { "$it films" }
+                                ).joinToString(" · "),
+                                icon = Icons.Rounded.VideoLibrary
+                            ) { nav.tab(if (hasTv) Tab.Shows else Tab.Films) }
+                            StatTile(
+                                "Coming up", if (week.isEmpty()) "None" else "${week.size}", Modifier.weight(1f),
+                                sub = nextUp?.let { "${Fmt.localDate(it.date).dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.UK)} · ${it.title}" } ?: "This week",
+                                icon = Icons.Rounded.CalendarMonth
+                            ) { nav.tab(Tab.Calendar) }
                         }
                     }
                 }
 
                 if (watching.isNotEmpty()) {
                     item {
-                        Row(
-                            Modifier.press { nav.tab(destination(if (services.any { it.type == ServiceType.JELLYFIN }) ServiceType.JELLYFIN else ServiceType.JELLYSTAT)) }.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().glass(RoundedCornerShape(14.dp))
-                                
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Poster(watching.first().image, Modifier.width(34.dp).height(50.dp), corner = 7.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("${watching.size} watching now", color = Palette.Text, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    watching.take(2).joinToString(" · ") { "${it.user}: ${it.title}" },
-                                    color = Palette.Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                        Box(Modifier.padding(horizontal = Gap.page).padding(top = 2.dp)) {
+                            ListRow(
+                                "${watching.size} watching now",
+                                watching.take(2).joinToString(" · ") { "${it.user}: ${it.title}" },
+                                leading = { Poster(watching.first().image, Modifier.width(34.dp).height(50.dp), corner = 7.dp) },
+                            ) { nav.tab(destination(if (services.any { it.type == ServiceType.JELLYFIN }) ServiceType.JELLYFIN else ServiceType.JELLYSTAT)) }
                         }
                     }
                 }
 
-                item {
-                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Your services", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("Edit", color = Palette.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.press { editCards = true })
-                    }
-                }
-                item { HomeServiceCards(vm, nav, editCards) { editCards = false } }
-
-                item { Heading("Downloading now") { DownloadsPick.view.value = if (downloading.isEmpty() && torrents.any { it.group == "Downloading" }) "torrents" else "queue"; nav.tab(Tab.Downloads) } }
-                if (downloading.isEmpty()) {
+                // Downloading now, as posters with their progress
+                if (downloading.isNotEmpty()) {
                     item {
-                        val t = transfer
-                        val active = torrents.count { it.group == "Downloading" }
-                        Text(
-                            if (t != null && active > 0) "Nothing from Sonarr or Radarr. qBittorrent has $active going at ${Fmt.speed(t.dlSpeed)}."
-                            else com.wellsey.rudder.ui.theme.Say.nothingDownloading() ?: "Nothing downloading right now.",
-                            color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp)
-                        )
-                    }
-                } else {
-                    item {
-                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(downloading, key = { "q" + it.serviceId + it.id }) { q ->
-                                val m = library.firstOrNull { it.serviceId == q.serviceId && it.id == q.mediaId }
-                                Column(Modifier.press { if (m != null) nav.open(Route.Detail(m.key)) else { DownloadsPick.view.value = "queue"; nav.tab(Tab.Downloads) } }.width(112.dp)) {
-                                    Box(Modifier.fillMaxWidth().height(164.dp)) {
-                                        Poster(m?.poster, Modifier.fillMaxSize())
-                                        if (m?.poster == null) {
-                                            Text(
-                                                q.title, color = Palette.Text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 16.sp,
-                                                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
-                                            )
-                                        }
-                                        if (q.problem != null) {
-                                            Text(
-                                                "Problem", color = Color.White, fontWeight = FontWeight.Bold, style = com.wellsey.rudder.ui.components.centred(11.sp),
-                                                modifier = Modifier.padding(6.dp).clip(RoundedCornerShape(50)).background(Palette.Red).padding(horizontal = 7.dp, vertical = 4.dp)
-                                            )
-                                        }
-                                    }
-                                    Progress(q.progress, Modifier.padding(top = 6.dp))
-                                    val what = when (q.kind) { Kind.TV -> q.detail.substringBefore(" · "); Kind.MUSIC -> q.detail; Kind.MOVIE -> "Film" }
-                                    Text(
-                                        "$what · ${Fmt.timeLeft(q.timeLeft).ifBlank { "${(q.progress * 100).toInt()}%" }}",
-                                        color = Palette.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp)
-                                    )
-                                }
-                            }
-                        }
+                        SectionTitle("Downloading now", Modifier.padding(horizontal = Gap.page), "See all") { DownloadsPick.view.value = "queue"; nav.tab(Tab.Downloads) }
+                        Shelf(downloading.map { q ->
+                            val m = library.firstOrNull { it.serviceId == q.serviceId && it.id == q.mediaId }
+                            val what = when (q.kind) { Kind.TV -> q.detail.substringBefore(" · "); Kind.MUSIC -> q.detail; Kind.MOVIE -> "Film" }
+                            ShelfItem(
+                                "q" + q.serviceId + q.id, m?.poster, q.title,
+                                "$what · ${Fmt.timeLeft(q.timeLeft).ifBlank { "${(q.progress * 100).toInt()}%" }}",
+                                badge = if (q.problem != null) "Problem" else null, badgeTint = Palette.Red, progress = q.progress,
+                            ) { if (m != null) nav.open(Route.Detail(m.key)) else { DownloadsPick.view.value = "queue"; nav.tab(Tab.Downloads) } }
+                        })
                     }
                 }
 
                 if (hasTv && hasFilms) {
                     item {
-                            Row(Modifier.padding(start = 20.dp, top = 22.dp).glass(RoundedCornerShape(14.dp)).padding(4.dp)) {
-                                HomeFilter.entries.forEach { f ->
-                                    val on = filter == f
-                                    Text(
-                                        f.label, color = if (on) Palette.OnAccent else Palette.Dim, fontSize = 13.sp,
-                                        fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
-                                        modifier = Modifier.press { filter = f }.clip(RoundedCornerShape(10.dp)).background(if (on) Palette.Accent else Color.Transparent)
-                                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
-                    }
-                }
-                item { Heading("This week") { nav.tab(Tab.Calendar) } }
-                if (week.isEmpty()) {
-                    item { Text("Nothing coming out in the next seven days.", color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 20.dp)) }
-                }
-                items(week, key = { "c" + it.serviceId + it.mediaId + it.detail + it.date }) { c ->
-                    val d = Fmt.localDate(c.date)
-                    val banner = c.banner
-                    // With a backdrop picture, the row sits on it like a banner; text stays on a dark fade.
-                    val open = { if (c.kind == Kind.MUSIC) nav.tab(Tab.Music) else nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }
-                    // The banner card lines up with the page's 20dp edges, and the press squish is centred on the card itself.
-                    androidx.compose.foundation.layout.Box(
-                        if (banner != null) Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp)).press { open() }
-                        else Modifier.press { open() }.fillMaxWidth()
-                    ) {
-                    if (banner != null) {
-                        // Backdrops are wide pictures; the middle band is where the people and the action usually are.
-                        coil.compose.AsyncImage(
-                            banner, null, Modifier.matchParentSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            alignment = androidx.compose.ui.Alignment.Center
-                        )
-                        androidx.compose.foundation.layout.Box(
-                            Modifier.matchParentSize().background(
-                                androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    0f to Color(0xE60E111A), 0.5f to Color(0x990E111A), 1f to Color(0x1A0E111A)
-                                )
-                            )
-                        )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().then(if (banner != null) Modifier.height(88.dp) else Modifier)
-                            .padding(horizontal = if (banner != null) 12.dp else 20.dp, vertical = if (banner != null) 0.dp else 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(
-                            Modifier.width(48.dp).height(56.dp).then(
-                                if (banner != null) Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.13f)) else Modifier.glass(RoundedCornerShape(12.dp))
-                            ),
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.UK).uppercase(), color = if (banner != null) Color(0xFFC9D2E3) else Palette.Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("${d.dayOfMonth}", color = if (banner != null) Color.White else Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Poster(c.poster, Modifier.width(38.dp).height(56.dp), corner = 8.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(c.title, color = if (banner != null) Color.White else Palette.Text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                when (c.kind) { Kind.TV -> "${c.detail.substringBefore(" · ")} · ${Fmt.time(c.date)}"; Kind.MUSIC -> "Album · ${c.detail}"; Kind.MOVIE -> "Film · ${c.detail}" },
-                                color = if (banner != null) Color(0xFFD3DAE6) else Palette.Dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        if (c.hasFile) {
-                            Text(
-                                "Got it", color = Palette.Green, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Palette.Green.copy(alpha = 0.15f)).padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
+                        Row(Modifier.padding(start = Gap.page, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HomeFilter.entries.forEach { f -> Pill(f.label, filter == f) { filter = f } }
                         }
                     }
-                    }
                 }
+
+                // Recently added to the library
+                val recent = library.filter { wanted(it.kind) && it.have > 0 && it.added.isNotBlank() }.sortedByDescending { it.added }.take(15)
+                if (recent.isNotEmpty()) item {
+                    SectionTitle("Recently added", Modifier.padding(horizontal = Gap.page), "See all") { nav.tab(if (filter == HomeFilter.Films || !hasTv) Tab.Films else Tab.Shows) }
+                    Shelf(recent.map { m ->
+                        ShelfItem("r" + m.key, m.poster, m.title, listOfNotNull(m.year.takeIf { it > 0 }?.toString(), if (m.kind == Kind.TV) "Show" else "Film").joinToString(" · ")) {
+                            nav.open(Route.Detail(m.key))
+                        }
+                    })
+                }
+
+                // This week
+                item {
+                    SectionTitle("This week", Modifier.padding(horizontal = Gap.page), "Calendar") { nav.tab(Tab.Calendar) }
+                    if (week.isEmpty()) Text("Nothing coming out in the next seven days.", color = Palette.Dim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = Gap.page))
+                    else Shelf(week.map { c ->
+                        val d = Fmt.localDate(c.date)
+                        val day = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.UK) + " " + d.dayOfMonth
+                        val what = when (c.kind) { Kind.TV -> c.detail.substringBefore(" · "); Kind.MUSIC -> "Album"; Kind.MOVIE -> "Film" }
+                        ShelfItem(
+                            "c" + c.serviceId + c.mediaId + c.detail + c.date, c.poster, c.title,
+                            "$day · $what" + if (c.kind == Kind.TV) " · ${Fmt.time(c.date)}" else "",
+                            badge = if (c.hasFile) "Got it" else null, badgeTint = Palette.Green,
+                        ) { if (c.kind == Kind.MUSIC) nav.tab(Tab.Music) else nav.open(Route.Detail("${c.serviceId}:${c.mediaId}")) }
+                    })
+                }
+
+                item {
+                    SectionTitle("Your services", Modifier.padding(horizontal = Gap.page), "Edit") { editCards = true }
+                }
+                item { HomeServiceCards(vm, nav, editCards) { editCards = false } }
             }
         }
 
