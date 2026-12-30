@@ -383,7 +383,7 @@ private fun ChangeFolderSheet(vm: RudderViewModel, m: com.wellsey.rudder.data.Me
             error = com.wellsey.rudder.data.Http.friendly(e)
         }
     }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = Palette.Bg, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = Palette.Bg, sheetState = com.wellsey.rudder.ui.components.rememberSteadySheetState()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Text("Change folder", color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             Text("Now: $current", color = Palette.Faint, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
