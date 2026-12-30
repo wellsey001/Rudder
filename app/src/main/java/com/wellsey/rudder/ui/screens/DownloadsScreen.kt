@@ -1,5 +1,13 @@
 package com.wellsey.rudder.ui.screens
 
+import androidx.compose.foundation.gestures.awaitFirstDown
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+
+import androidx.compose.ui.input.pointer.pointerInput
+
+import androidx.compose.ui.layout.onSizeChanged
+
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -374,18 +382,29 @@ internal fun Swipeable(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
-        when (v) {
-            SwipeToDismissBoxValue.StartToEnd -> onRight?.invoke()
-            SwipeToDismissBoxValue.EndToStart -> onLeft()
-            else -> {}
-        }
-        false // always spring back; removed items leave the list through Undo
-    }, positionalThreshold = { it * 0.35f })
+    // Only a long, deliberate drag acts, and only when you let go. A quick flick while scrolling springs back, however fast it is.
+    val holder = remember { arrayOfNulls<androidx.compose.material3.SwipeToDismissBoxState>(1) }
+    var width by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { false }, positionalThreshold = { it * FAR })
+    holder[0] = state
+    val latestRight = androidx.compose.runtime.rememberUpdatedState(onRight)
+    val latestLeft = androidx.compose.runtime.rememberUpdatedState(onLeft)
+    val past = width > 0f && kotlin.math.abs(runCatching { state.requireOffset() }.getOrDefault(0f)) >= width * FAR
     // A tick as the swipe passes the point where letting go will act.
-    LaunchedEffect(state.targetValue) { if (state.targetValue != SwipeToDismissBoxValue.Settled) com.wellsey.rudder.ui.components.Buzz.tick() }
+    LaunchedEffect(past) { if (past) com.wellsey.rudder.ui.components.Buzz.tick() }
     SwipeToDismissBox(
-        state, modifier = modifier,
+        state,
+        modifier = modifier.onSizeChanged { width = it.width.toFloat() }.pointerInput(Unit) {
+            // Watch for the finger lifting (without taking the touch): that's when a long enough drag counts.
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                do { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial) } while (e.changes.any { it.pressed })
+                val at = runCatching { holder[0]!!.requireOffset() }.getOrDefault(0f)
+                if (width > 0f && kotlin.math.abs(at) >= width * FAR) {
+                    if (at > 0) latestRight.value?.invoke() else latestLeft.value()
+                }
+            }
+        },
         enableDismissFromStartToEnd = enabled && onRight != null,
         enableDismissFromEndToStart = enabled,
         backgroundContent = {
@@ -393,13 +412,22 @@ internal fun Swipeable(
             val right = dir == SwipeToDismissBoxValue.StartToEnd
             if (dir != SwipeToDismissBoxValue.Settled) Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp))
-                    .background(if (right) Palette.Accent.copy(alpha = 0.35f) else Palette.Red.copy(alpha = 0.45f))
+                    .background(if (right) Palette.Accent.copy(alpha = if (past) 0.6f else 0.25f) else Palette.Red.copy(alpha = if (past) 0.7f else 0.3f))
                     .padding(horizontal = 24.dp),
                 contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd
-            ) { Icon(if (right) rightIcon else leftIcon, null, tint = Color.White) }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!right) Text(if (past) "Let go" else "Keep going", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(end = 10.dp))
+                    Icon(if (right) rightIcon else leftIcon, null, tint = Color.White)
+                    if (right) Text(if (past) "Let go" else "Keep going", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                }
+            }
         }
     ) { content() }
 }
+
+/** How far across a card you have to drag before letting go acts: most of the way. */
+private const val FAR = 0.7f
 
 @Suppress("unused")
 private val keep = Modifier.size(1.dp).width(1.dp)
@@ -444,7 +472,7 @@ private fun TorrentFilesSheet(vm: RudderViewModel, t: com.wellsey.rudder.data.To
             vm.reloadTorrents()
         }
     }
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = Palette.Bg) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose, containerColor = Palette.Bg, sheetState = com.wellsey.rudder.ui.components.rememberSteadySheetState()) {
         val list = files
         // Folders under the torrent's own top folder, so a season pack groups neatly.
         val root = list?.map { it.path.substringBefore('/', "") }?.distinct()?.singleOrNull()?.takeIf { r -> r.isNotBlank() && list.all { it.path.contains('/') } }

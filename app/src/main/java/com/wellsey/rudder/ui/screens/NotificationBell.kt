@@ -71,7 +71,7 @@ fun NotificationBell(nav: Nav) {
     }
 
     if (open) {
-        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheet = com.wellsey.rudder.ui.components.rememberSteadySheetState()
         LaunchedEffect(Unit) { Inbox.markRead() }
         ModalBottomSheet(onDismissRequest = { open = false }, sheetState = sheet, containerColor = Palette.Bg) {
             Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp)) {

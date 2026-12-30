@@ -293,6 +293,36 @@ fun SectionSwitchRow() {
 }
 
 
+// ---------- Pop-up sheets that don't close by accident ----------
+
+/**
+ * A pop-up sheet's state that only closes when you mean it: Back, a tap outside, or dragging it at least halfway down.
+ * A small nudge or a flick while scrolling inside it springs back.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun rememberSteadySheetState(): androidx.compose.material3.SheetState {
+    val holder = remember { arrayOfNulls<androidx.compose.material3.SheetState>(1) }
+    val rest = remember { floatArrayOf(Float.MAX_VALUE) }
+    val screen = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { v ->
+        if (v != androidx.compose.material3.SheetValue.Hidden) true
+        else {
+            val top = rest[0]
+            val at = runCatching { holder[0]!!.requireOffset() }.getOrDefault(top)
+            // Resting where it opened means Back or a tap outside; otherwise it has to have been dragged well down.
+            top == Float.MAX_VALUE || at <= top + 12f || at >= top + (screen - top) * 0.5f
+        }
+    })
+    holder[0] = state
+    androidx.compose.runtime.LaunchedEffect(state) {
+        androidx.compose.runtime.snapshotFlow { runCatching { state.requireOffset() }.getOrNull() }.collect { o ->
+            if (o != null && state.currentValue == androidx.compose.material3.SheetValue.Expanded) rest[0] = minOf(rest[0], o)
+        }
+    }
+    return state
+}
+
 // ---------- Quick actions (long-press) ----------
 
 data class QuickAction(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val danger: Boolean = false, val run: () -> Unit)
@@ -301,7 +331,7 @@ data class QuickAction(val label: String, val icon: androidx.compose.ui.graphics
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun QuickActions(title: String, subtitle: String = "", actions: List<QuickAction>, onDismiss: () -> Unit) {
-    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheet = rememberSteadySheetState()
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Palette.Bg) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 28.dp)) {
             Text(title, color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)

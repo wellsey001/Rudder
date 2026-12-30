@@ -75,7 +75,7 @@ fun MoveTorrentSheet(vm: RudderViewModel, list: List<Torrent>, onDone: (String?)
     var naming by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val state = com.wellsey.rudder.ui.components.rememberSteadySheetState()
     // Shortcuts to the top level and your library folders, so other shares are a tap away.
     var top by remember { mutableStateOf<List<String>>(emptyList()) }
     var libraries by remember { mutableStateOf<List<Triple<String, String, Boolean>>>(emptyList()) } // path, app name, visible to the torrent app
