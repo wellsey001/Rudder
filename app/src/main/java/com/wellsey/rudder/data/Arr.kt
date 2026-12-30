@@ -82,6 +82,32 @@ data class QueueItem(
     val stuck: Boolean
         get() = status in setOf("importPending", "importBlocked", "importFailed", "failedPending") ||
             (problem != null && sizeLeft <= 0L && size > 0L)
+
+    /**
+     * Still downloading but something's wrong with the download itself (stalled, no seeds, fetching metadata).
+     * That's for the download app to sort out, so importing doesn't come into it.
+     */
+    val downloadTrouble: Boolean get() = problem != null && !stuck && !importing && !queued
+
+    /**
+     * Waiting its turn: the download app has more on the go than it runs at once, or it's paused or delayed on purpose.
+     * Nothing's wrong, so it isn't flagged.
+     */
+    val queued: Boolean
+        get() = !stuck && !importing && (status.lowercase() in setOf("queued", "delay", "paused") ||
+            messages.any { m -> listOf("queued", "in queue", "waiting in queue").any { m.contains(it, ignoreCase = true) } })
+
+    /** What's wrong with the download, in a word or two: "Stalled", "Getting ready". */
+    val troubleLabel: String
+        get() {
+            val all = (messages + listOfNotNull(problem)).joinToString(" ").lowercase()
+            return when {
+                "metadata" in all -> "Getting ready"
+                "stalled" in all || "no connections" in all || "seed" in all || "peer" in all -> "Stalled"
+                "paused" in all -> "Paused"
+                else -> "Download problem"
+            }
+        }
 }
 
 data class ImportSetup(

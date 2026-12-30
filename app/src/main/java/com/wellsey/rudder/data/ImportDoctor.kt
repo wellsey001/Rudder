@@ -19,6 +19,25 @@ object ImportDoctor {
     fun diagnose(q: QueueItem, app: String): Diagnosis? {
         val what = when (q.kind) { Kind.TV -> "episode"; Kind.MOVIE -> "film"; Kind.MUSIC -> "album" }
         if (!q.stuck && !q.importing && q.problem == null) return null
+        if (q.queued) return null
+        // Still downloading: the trouble is with the download, not the import, so importing fixes don't apply
+        if (q.downloadTrouble) return when {
+            has(q, "metadata") -> Diagnosis(
+                "Getting ready to download",
+                "Your download app is fetching the torrent's details before it can start. That normally takes seconds; if it stays like this, nobody is sharing it, so skip it and $app will find another.",
+                listOf(ImportFix.Skip, ImportFix.Remove),
+            )
+            has(q, "stalled", "no connections", "no seeds", "no peers", "seed", "peer") -> Diagnosis(
+                "Not downloading",
+                "Your download app has it running but can't find anyone sharing it, so it isn't moving. Give it a while, or skip it and $app will look for another copy. (Downloads that are just waiting their turn show as Queued instead.)",
+                listOf(ImportFix.Skip, ImportFix.Remove),
+            )
+            else -> Diagnosis(
+                "Problem downloading",
+                q.problem ?: "Your download app reported a problem.",
+                listOf(ImportFix.Skip, ImportFix.Remove),
+            )
+        }.let { d -> if (q.kind == Kind.MUSIC) d.copy(fixes = d.fixes - ImportFix.Manual) else d }
         return when {
             q.importing -> Diagnosis(
                 "Moving into your library",

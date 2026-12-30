@@ -208,7 +208,7 @@ fun HomeScreen(vm: RudderViewModel, nav: Nav) {
                             ShelfItem(
                                 "q" + q.serviceId + q.id, m?.poster, q.title,
                                 "$what · ${Fmt.timeLeft(q.timeLeft).ifBlank { "${(q.progress * 100).toInt()}%" }}",
-                                badge = if (q.problem != null) "Problem" else null, badgeTint = Palette.Red, progress = q.progress,
+                                badge = if (q.stuck) "Needs a hand" else if (q.downloadTrouble) q.troubleLabel else null, badgeTint = Palette.Amber, progress = q.progress,
                             ) { if (m != null) nav.open(Route.Detail(m.key)) else { DownloadsPick.view.value = "queue"; nav.tab(Tab.Downloads) } }
                         })
                     }

@@ -290,7 +290,7 @@ internal fun attention(vm: RudderViewModel, nav: Nav, shown: List<ServiceConfig>
                 if (hot.isNotEmpty()) out += Attn(s, Need.Alarm, "Running hot: " + hot.joinToString { "${it.first} ${it.second}°C" } + (com.wellsey.rudder.ui.theme.Say.hot(hot.maxOf { it.second })?.let { "\n$it" } ?: ""), "Open", go)
             }
             ServiceType.SONARR, ServiceType.RADARR -> {
-                val stuck = queue.filter { it.serviceId == s.id && it.problem != null }
+                val stuck = queue.filter { it.serviceId == s.id && it.stuck }
                 if (stuck.isNotEmpty()) out += Attn(
                     s, Need.Ask,
                     "${stuck.size} ${if (stuck.size == 1) "download needs" else "downloads need"} a hand: ${stuck.first().title}" + if (stuck.size > 1) " and more" else "",

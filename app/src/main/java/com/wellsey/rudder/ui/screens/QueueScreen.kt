@@ -104,7 +104,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
     ) {
         item {
             header()
-            val stuck = queue.filter { it.stuck || it.problem != null }
+            val stuck = queue.filter { it.stuck }
             // One line saying how things stand, then the tools
             if (queue.isNotEmpty()) {
                 val left = queue.sumOf { it.sizeLeft }
@@ -142,7 +142,9 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
                         Text(q.title, color = Palette.Text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(q.detail, color = Palette.Dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val (word, tint) = when {
-                            q.problem != null || q.stuck -> "Needs a hand" to Palette.Amber
+                            q.stuck -> "Needs a hand" to Palette.Amber
+                            q.queued -> "Queued" to Palette.Dim
+                            q.downloadTrouble -> q.troubleLabel to Palette.Amber
                             q.importing -> "Importing" to Palette.Accent
                             q.progress >= 1f -> "Downloaded" to Palette.Green
                             q.status.equals("paused", true) -> "Paused" to Palette.Dim
@@ -209,7 +211,7 @@ fun QueueScreen(vm: RudderViewModel, header: @Composable () -> Unit) {
     }
 
     if (fixAll) {
-        val stuck = queue.filter { it.stuck || it.problem != null }
+        val stuck = queue.filter { it.stuck }
         AlertDialog(
             onDismissRequest = { fixAll = false },
             title = { Text("Fix ${stuck.size} stuck downloads?") },
