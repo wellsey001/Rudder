@@ -376,9 +376,10 @@ private fun DeletePicker(
         } catch (e: Exception) { error = com.wellsey.rudder.data.Http.friendly(e); entries = emptyList() }
     }
 
-    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    // Full screen and edge to edge, so the status and navigation bar sizes reach the padding below and the buttons sit above the bar
+    androidx.compose.ui.window.Dialog(onDismissRequest = onCancel, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         com.wellsey.rudder.ui.components.GlassBackground {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp)) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                     com.wellsey.rudder.ui.components.IconButton(onClick = onCancel) {
                         androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Close, "Cancel", tint = Palette.Text)
